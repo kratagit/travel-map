@@ -10,4 +10,4 @@ data/
 .env
 *.log
 .claude/
-.vercel/
+.netlify/
