@@ -1,7 +1,6 @@
 node_modules/
 web/dist/
 web/dist-demo/
-.netlify/
 web/public/flags/
 tools/data/raw/
 data/
@@ -11,3 +10,4 @@ data/
 .env
 *.log
 .claude/
+.vercel/
