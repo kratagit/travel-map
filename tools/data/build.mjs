@@ -5,12 +5,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import mapshaper from 'mapshaper';
-import polylabelPkg from 'polylabel';
 import { geoDistance } from 'd3-geo';
 import { feature } from 'topojson-client';
+import { label } from './label.mjs';
 import * as R from './regions.mjs';
 
-const polylabel = polylabelPkg.default ?? polylabelPkg;
 const here = path.dirname(fileURLToPath(import.meta.url));
 const RAW = process.env.RAW || path.join(here, 'raw');
 const WEB = path.join(here, '../../web/src/data');
@@ -70,7 +69,7 @@ for (const c of new Set(kept.map((k) => k.c))) {
   const iso = (({ KOS: 'XK', CYN: 'XN', SOL: 'XS', CLP: 'CP' })[c] ?? (p.ISO_A2_EH !== '-99' ? p.ISO_A2_EH : p.ISO_A2 !== '-99' ? p.ISO_A2 : '')).toLowerCase();
   const cont = R.CONTINENT_FIX[iso] ?? ({ Europe: 'EU', Asia: 'AS', Africa: 'AF', 'North America': 'NA', 'South America': 'SA', Oceania: 'OC', Antarctica: 'AN' })[p.CONTINENT];
   if (!iso || !cont) console.warn('  kraj bez kodu/kontynentu:', c, iso, p.CONTINENT);
-  countries.set(c, { id: c, name: R.COUNTRY_NAMES[iso] ?? p.NAME_PL ?? p.NAME, iso, un: R.UN.has(iso), cont, lx: p.LABEL_X, ly: p.LABEL_Y });
+  countries.set(c, { id: c, name: R.COUNTRY_NAMES[iso] ?? p.NAME_PL ?? p.NAME, iso, un: R.UN.has(iso), cont });
 }
 const un = [...countries.values()].filter((c) => c.un).length;
 if (un !== 193) { const have = new Set([...countries.values()].map((c) => c.iso)); console.warn('  ONZ:', un, [...R.UN].filter((x) => !have.has(x))); }
@@ -117,18 +116,18 @@ step(`mapa: ${(topoBuf.length / 1e6).toFixed(2)} MB`);
 const topo = JSON.parse(topoBuf);
 const regF = feature(topo, topo.objects.regions).features;
 const polys = (g) => (!g ? [] : g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : (g.geometries ?? []).flatMap(polys));
-const planar = (ring) => { let s = 0; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) s += (ring[j][0] + ring[i][0]) * (ring[j][1] - ring[i][1]); return Math.abs(s / 2); };
 const KM2 = 6371.0088 ** 2;
 const RAD = Math.PI / 180;
 const sphere = (ring) => { let q = 0; for (let i = 1; i < ring.length; i++) q += (ring[i][0] - ring[i - 1][0]) * RAD * (2 + Math.sin(ring[i][1] * RAD) + Math.sin(ring[i - 1][1] * RAD)); return Math.abs(q / 2); };
+const biggest = (ps) => ps.reduce((a, b) => (sphere(b[0]) > sphere(a[0]) ? b : a)), plain = (name) => name.replace(/ \(.*\)$/, '');
+const shapes = new Map(feature(topo, topo.objects.countries).features.map((f) => [f.properties.id, polys(f.geometry)]));
 const bboxes = new Map();
 for (const f of regF) {
   const r = regions.get(f.properties.id);
   let ps = polys(f.geometry);
   if (!ps.length) ps = kept.filter((k) => k.rid === r.id).flatMap((k) => polys(k.f.geometry)); // np. Watykan znika przy upraszczaniu; na mapie pokazuje go punkt
-  const big = ps.reduce((a, b) => (planar(b[0]) * Math.cos((b[0][0][1] * Math.PI) / 180) > planar(a[0]) * Math.cos((a[0][0][1] * Math.PI) / 180) ? b : a));
-  const pt = polylabel(big, Math.min(0.01, Math.sqrt(planar(big[0])) / 20));
-  r.p = [+pt[0].toFixed(3), +pt[1].toFixed(3)];
+  const big = biggest(ps);
+  r.p = label(big, plain(r.name)).map((v) => +v.toFixed(3));
   const a = ps.reduce((q, p) => q + p.reduce((u, ring, i) => u + (i ? -1 : 1) * sphere(ring), 0), 0);
   r.km = Math.round(a * KM2);
   bboxes.set(r.id, big[0].reduce((q, [x, y]) => [Math.min(q[0], x), Math.min(q[1], y), Math.max(q[2], x), Math.max(q[3], y)], [180, 90, -180, -90]));
@@ -137,7 +136,7 @@ for (const c of countries.values()) {
   const rs = [...regions.values()].filter((r) => r.c === c.id && r.p);
   c.km = rs.reduce((s, r) => s + r.km, 0);
   const big = rs.reduce((a, b) => (b.km > a.km ? b : a), rs[0]);
-  c.p = c.lx != null ? [+c.lx.toFixed(2), +c.ly.toFixed(2)] : big.p;
+  const ps = shapes.get(c.id) ?? []; c.p = ps.length ? label(biggest(ps), c.name).map((v) => +v.toFixed(2)) : big.p;
   // ramka głównej części kraju (bez odległych wysp i bez skoku przez antymeridian)
   let b = null;
   for (const r of rs) {
@@ -146,7 +145,6 @@ for (const c of countries.values()) {
     b = b ? [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[2]), Math.max(b[3], q[3])] : [...q];
   }
   c.b = (b ?? [-180, -85, 180, -60]).map((x) => +x.toFixed(2));
-  delete c.lx; delete c.ly;
 }
 
 /* ---------- 6. Miasta ---------- */

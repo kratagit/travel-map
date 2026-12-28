@@ -72,7 +72,7 @@ function places(visits, level) {
 
 /** Grupuje odwiedzone miejsca w obszary: bliskie trafiają na jeden wycinek, dalekie dostają własny. */
 export async function findAreas(visits, level) {
-  const A = await loadAtlas(), units = places(visits, level).flatMap((v) => (v.whole ? [{ v, id: v.c.id, ...core(A.countries.get(v.c.id)?.shape, v.c.p) }] : v.rs.map((r) => ({ v, id: r.id, ...core(A.regions.get(r.id)?.shape, r.p) }))));
+  const [A] = await Promise.all([loadAtlas(), loadFonts()]), units = places(visits, level).flatMap((v) => (v.whole ? [{ v, id: v.c.id, ...core(A.countries.get(v.c.id)?.shape, v.c.p) }] : v.rs.map((r) => ({ v, id: r.id, ...core(A.regions.get(r.id)?.shape, r.p) }))));
   const groups = units.map((u) => ({ box: u.box, units: [u], full: room(u.box) }));
   for (;;) {
     // Najpierw najbliższa para. Nie łączymy, jeśli wycinek pokazywałby głównie to, co leży pomiędzy; w obrębie jednego kraju wystarcza bliskość.
@@ -154,7 +154,7 @@ function drawMap(g, A, { area, x, y, w, h }, { visits, level, pal, fine }) {
   if (level === 'regiony') rule(split.flatMap((v) => A.inside(v.c.id)), pal.line, 0.5 * close);
   rule(A.borders, pal.border, 0.8 * close);
 
-  /* Napisy: najpierw odwiedzone, potem sąsiedzi; ten, który by się nakładał, odpada. */
+  /* Napisy (tylko na wycinkach): najpierw odwiedzone, potem sąsiedzi; ten, który by się nakładał, odpada. */
   const taken = [], inside = ([a, b]) => a > x && b > y && a < x + w && b < y + h;
   const put = (name, [px, py], { size, weight, color, halo, aside, tries = [0, -0.8, 0.8] }) => {
     font(g, size, weight); const rows = wrap(g, name, size * 7.5), tw = Math.max(...rows.map((r) => g.measureText(r).width)), th = rows.length * size * 1.08;
@@ -174,18 +174,17 @@ function drawMap(g, A, { area, x, y, w, h }, { visits, level, pal, fine }) {
     const s = (v.whole ? A.countries : A.regions).get(u.id), b = s && plain.bounds(s.shape), d = b ? Math.hypot(b[1][0] - b[0][0], b[1][1] - b[0][1]) : 0, tiny = d < 6 && (v.whole || v.c.km < SMALL || u.km < 500);
     const name = v.whole ? v.c.name : regionsOf.get(v.c.id).length > 1 ? plainName(u) : v.c.name;
     if (tiny) { circle(g, ...at, 2.2 * Math.max(close, 0.8)); g.fillStyle = pal.visited; g.fill(); g.strokeStyle = pal.halo; g.lineWidth = 0.7; g.stroke(); taken.push([at[0] - 2.5, at[1] - 2.5, at[0] + 2.5, at[1] + 2.5]); }
-    // Na mapie świata nazwa kraju nie może zasłonić małego zaznaczenia.
-    else if (!area && !v.whole) taken.push([b[0][0], b[0][1], b[1][0], b[1][1]]);
     (tiny ? dots : big).push({ v, name, at, d });
   }
-  const named = new Set(), green = { color: pal.onvisited, halo: pal.visited }, quiet = { color: pal.ink, halo: pal.halo };
-  // Nazwa małej wyspy stoi obok, żeby jej nie zasłonić.
-  const next = (d) => (d < 26 ? { ...quiet, aside: d * 0.45 + 3 } : green);
-  big.sort((a, b) => b.v.whole - a.v.whole || b.d - a.d);
-  for (const { v, name, at, d } of big) if (v.whole ? d > 9 : area && d > 12) { if (put(name, at, { size: v.whole ? clamp(d / 11, 7, 11) : clamp(d / 9, 6.6, 8.4), weight: v.whole ? 600 : 500, ...(area ? next(d) : green) })) named.add(v.c.id); }
-  for (const { v, name, at } of dots) if (area || v.whole) { if (put(name, at, { size: 7.4, weight: 500, aside: 4, ...quiet })) named.add(v.c.id); }
-  for (const v of split) if (!named.has(v.c.id)) { const at = proj(v.c.p); if (at && inside(at)) put(v.c.name, at, { size: area ? 8.6 : 8, weight: 600, ...quiet, tries: area ? [0, -1.2, 1.2, -2.4, 2.4] : [0, -1, 1, -1.6, 1.6, -2.2, 2.2, -3, 3] }); }
+  // Cały świat jest bez napisów, bo zasłaniałyby zaznaczenia; kraje są wypisane pod mapą.
   if (area) {
+    const named = new Set(), green = { color: pal.onvisited, halo: pal.visited }, quiet = { color: pal.ink, halo: pal.halo };
+    // Nazwa małej wyspy stoi obok, żeby jej nie zasłonić.
+    const style = (d) => (d < 26 ? { ...quiet, aside: d * 0.45 + 3 } : green);
+    big.sort((a, b) => b.v.whole - a.v.whole || b.d - a.d);
+    for (const { v, name, at, d } of big) if (d > (v.whole ? 9 : 12) && put(name, at, { size: v.whole ? clamp(d / 11, 7, 11) : clamp(d / 9, 6.6, 8.4), weight: v.whole ? 600 : 500, ...style(d) })) named.add(v.c.id);
+    for (const { v, name, at } of dots) if (put(name, at, { size: 7.4, weight: 500, aside: 4, ...quiet })) named.add(v.c.id);
+    for (const v of split) if (!named.has(v.c.id)) { const at = proj(v.c.p); if (at && inside(at)) put(v.c.name, at, { size: 8.6, weight: 600, ...quiet, tries: [0, -1.2, 1.2, -2.4, 2.4] }); }
     const skip = new Set(been.map((v) => v.c.id));
     const others = [...A.countries.values()].filter((s) => !skip.has(s.id) && seen(s)).map((s) => ({ s, area: plain.area(s.shape) })).filter((n) => n.area > 260).sort((a, b) => b.area - a.area);
     for (const { s } of others) { const p = proj(country.get(s.id).p), at = p && inside(p) ? p : plain.centroid(s.shape); if (at.every(Number.isFinite)) put(country.get(s.id).name, at, { size: 7.8, weight: 500, color: pal.soft, halo: pal.land }); }
@@ -222,11 +221,25 @@ function collage(areas, W, H) {
 
 const A4 = [595.28, 841.89];
 const single = (area) => { const [W, H] = area.w >= area.h ? [A4[1], A4[0]] : A4; return { W, H, title: area.name, maps: [{ area, x: EDGE, y: EDGE + HEAD, w: W - 2 * EDGE, h: H - 2 * EDGE - HEAD }] }; };
-const globe = (W, H) => { const w = W - 2 * EDGE, h = w / 2.0547, top = EDGE + HEAD; return { W, H: H ?? top + h + EDGE, title: TITLE, maps: [{ area: null, x: EDGE, y: H ? top + (H - top - EDGE - h) / 2 : top, w, h }] }; };
+
+const LIST = 10.5, ROW = 16;
+let pencil;
+/** Odwiedzone kraje złożone w wiersze na szerokość strony. */
+function roll(visits, width) {
+  const g = (pencil ??= document.createElement('canvas').getContext('2d')), rows = ['']; font(g, LIST);
+  const names = places(visits, 'kraje').map((v) => v.c.name).sort((a, b) => a.localeCompare(b, 'pl'));
+  names.forEach((n, i) => { const t = n + (i < names.length - 1 ? ',' : ''), next = rows.at(-1) ? `${rows.at(-1)} ${t}` : t; if (rows.at(-1) && g.measureText(next).width > width) rows.push(t); else rows[rows.length - 1] = next; });
+  return rows;
+}
+/** Cały świat: mapa bez napisów, a pod nią lista krajów. */
+function globe(visits, W, H) {
+  const w = W - 2 * EDGE, h = w / 2.0547, rows = roll(visits, w), under = 12 + rows.length * ROW, top = EDGE + HEAD, y = H ? top + Math.max(0, (H - top - EDGE - h - under) / 2) : top;
+  return { W, H: H ?? top + h + under + EDGE - 6, title: TITLE, maps: [{ area: null, x: EDGE, y, w, h }], list: { rows, y: y + h + 12 } };
+}
 
 /** Strony pliku: zdjęcie ma jedną, PDF najpierw całość, a potem każdy obszar osobno. */
-export function plan(areas, { scope, format }) {
-  if (scope === 'swiat') return [format === 'pdf' ? globe(A4[1], A4[0]) : globe(1100)];
+export function plan(areas, { scope, format, visits }) {
+  if (scope === 'swiat') return [format === 'pdf' ? globe(visits, A4[1], A4[0]) : globe(visits, 1100)];
   if (format !== 'pdf') return [collage(areas, 842)];
   const first = [collage(areas, A4[1], A4[0]), collage(areas, A4[0], A4[1])].sort((a, b) => a.cost - b.cost)[0];
   return areas.length > 1 ? [first, ...areas.map(single)] : [first];
@@ -239,13 +252,15 @@ function drawPage(g, A, page, opt) {
     drawMap(g, A, m, opt);
     if (page.captions) { g.textAlign = 'left'; g.fillStyle = pal.soft; font(g, 9.4, 500); let t = m.area.name; while (g.measureText(t).width > m.w && t.includes(',')) t = t.slice(0, t.lastIndexOf(',')).replace(/ i inne$/, '') + ' i inne'; g.fillText(t, m.x + 1, m.y + m.h + 12.5); }
   }
+  if (page.list) { g.textAlign = 'left'; g.fillStyle = pal.ink; font(g, LIST); page.list.rows.forEach((t, i) => g.fillText(t, EDGE, page.list.y + ROW * i + LIST)); }
 }
 
+const loadFonts = () => Promise.all(['500', '600'].map((w) => document.fonts.load(`${w} 20px Barlow`, 'Łódź Aż')));
 const options = ({ visits, level, dark }) => ({ visits, level, pal: PAL[dark ? 'dark' : 'light'] });
 
 /** Rysuje stronę na płótnie o podanej szerokości w pikselach. */
 export async function paint(canvas, page, opt, width) {
-  const A = await loadAtlas(), k = width / page.W; await Promise.all(['500', '600'].map((w) => document.fonts.load(`${w} 20px Barlow`, 'Łódź Aż')));
+  const A = await loadAtlas(), k = width / page.W; await loadFonts();
   canvas.width = Math.round(width); canvas.height = Math.round(page.H * k);
   const g = canvas.getContext('2d'); g.fillStyle = options(opt).pal.paper; g.fillRect(0, 0, canvas.width, canvas.height); g.setTransform(k, 0, 0, k, 0, 0); g.lineCap = g.lineJoin = 'round'; drawPage(g, A, page, { ...options(opt), fine: 0.4 / k });
 }

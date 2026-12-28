@@ -37,7 +37,7 @@
     const to = Math.abs(v) > 0.5 ? order[Math.max(0, Math.min(2, order.indexOf(snap) + Math.sign(v)))] : order.reduce((a, b) => (Math.abs(heights[b] - h) < Math.abs(heights[a] - h) ? b : a));
     if (to === 'low') close(); else snap = to;
   };
-  const key = (e) => { if (e.key === 'Escape' && open && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) close(); };
+  const key = (e) => { if (e.key === 'Escape' && store.picking) store.donePicking(); else if (e.key === 'Escape' && open && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) close(); };
 </script>
 
 <svelte:window bind:innerHeight={H} onkeydown={key} />

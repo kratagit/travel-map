@@ -7,7 +7,7 @@
   $effect(() => { const v = store.visits, l = level; let old = false; findAreas(v, l).then((a) => { if (!old) { areas = a; broken = ''; } }).catch(() => { if (!old) broken = 'Nie udało się przygotować mapy. Odśwież stronę.'; }); return () => (old = true); });
 
   const chosen = $derived(areas?.filter((a) => !hidden.has(a.id)) ?? []);
-  const pages = $derived(chosen.length || (scope === 'swiat' && areas?.length) ? plan(chosen, { scope, format }) : []);
+  const pages = $derived(chosen.length || (scope === 'swiat' && areas?.length) ? plan(chosen, { scope, format, visits: store.visits }) : []);
   const look = $derived({ visits: store.visits, level, dark });
   $effect(() => { const p = pages[0], o = look, w = wide; if (canvas && p && w) paint(canvas, p, o, w * Math.min(3, devicePixelRatio || 1)).catch(() => (broken = 'Nie udało się narysować podglądu.')); });
   const flip = (id) => { const s = new Set(hidden); if (!s.delete(id)) s.add(id); hidden = s; };

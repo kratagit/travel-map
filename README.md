@@ -28,7 +28,10 @@ to zwykle wystarcza. Jeśli wystawiasz ją do internetu, dodaj hasło w reverse 
 
 - **Mapa** w dwóch poziomach: kraje i regiony. Płaska lub jako globus.
 - **Szybkie zaznaczanie**: dotknięcie mapy od razu zmienia status. Każdą zmianę można cofnąć.
-- **Statystyki** z samych zaznaczeń: kraje, regiony, obszar, najdalej wysunięte miejsca.
+- **Menu na mapie**: prawy przycisk myszy (na telefonie przytrzymanie palca) zaznacza, odznacza albo dodaje do planów.
+- **Statystyki** z samych zaznaczeń: kraje, regiony, obszar i odległości.
+- **Dom**: wskazujesz go raz w ustawieniach, a statystyki pokazują, dokąd i w którą stronę jest od niego najdalej. Punkt zapisuje się w bazie
+  i w kopii zapasowej, ale nie trafia do wysyłanych map.
 - **Wysyłanie mapy**: PDF (A4, ostry przy każdym powiększeniu) albo jedno zdjęcie. Pokazuje same odwiedzone obszary jako kolaż wycinków
   albo cały świat. Plik powstaje w przeglądarce. Przyciski „Wyślij” i „Kopiuj” wymagają HTTPS (lub localhost), pobieranie działa zawsze.
 

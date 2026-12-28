@@ -14,7 +14,7 @@ const call = async (method, url, body, headers = {}) => { const r = await app.in
 const state = async () => (await call('GET', '/state')).body;
 
 test('pusta mapa działa od razu, bez logowania', async () => {
-  assert.deepEqual(await state(), { visits: {} });
+  assert.deepEqual(await state(), { visits: {}, home: null });
 });
 
 test('zaznaczanie regionów i całych krajów', async () => {
@@ -27,6 +27,21 @@ test('zaznaczanie regionów i całych krajów', async () => {
     assert.equal((await call('PUT', '/visits', { set: bad })).code, 400, JSON.stringify(bad));
 });
 
+test('dom można wskazać, zmienić i usunąć', async () => {
+  const put = async (home) => (await call('PUT', '/home', { home })).code, krk = { id: 'POL-lesser-poland', p: [19.94, 50.06] };
+  assert.equal(await put({ id: 'POL-masovian', p: [21, 52.2] }), 200); assert.equal(await put(krk), 200); assert.deepEqual((await state()).home, krk);
+  for (const bad of [{ id: 'POL-nie-ma', p: [1, 1] }, { id: 'POL', p: [19, 52] }, { id: 'constructor', p: [1, 1] }, { ...krk, p: [200, 50] }, { ...krk, p: [19] }, { ...krk, p: ['19', '50'] }, { ...krk, x: 1 }, { id: krk.id }, 'dom'])
+    assert.equal(await put(bad), 400, JSON.stringify(bad));
+  assert.deepEqual((await state()).home, krk);
+  const dump = (await call('GET', '/export')).body; assert.deepEqual(dump.home, krk);
+  assert.equal(await put(null), 200); assert.equal((await state()).home, null);
+  assert.deepEqual((await call('POST', '/import', dump)).body.home, krk, 'kopia odtwarza dom');
+  const { home, ...older } = dump; assert.deepEqual((await call('POST', '/import', older)).body.home, krk, 'starsza kopia nie rusza domu');
+  const strange = await call('POST', '/import', { ...dump, home: { id: 'STARY', p: [1, 1] } }); assert.equal(strange.body.skipped, 1); assert.deepEqual(strange.body.home, krk);
+  assert.equal((await call('PUT', '/home', { home: null }, { 'sec-fetch-site': 'cross-site' })).code, 403);
+  await put(null);
+});
+
 test('kopia odtwarza dane, a błędna niczego nie kasuje', async () => {
   const dump = (await call('GET', '/export')).body;
   await call('PUT', '/visits', { set: { FRO: { s: 'visited' } } });
@@ -36,7 +51,7 @@ test('kopia odtwarza dane, a błędna niczego nie kasuje', async () => {
   assert.equal((await call('POST', '/import', { ...dump, visits: { FRO: { s: 'x' } } })).code, 400);
   assert.deepEqual((await state()).visits, dump.visits);
   const old = await call('POST', '/import', { ...dump, visits: Object.fromEntries(Object.entries(dump.visits).map(([r, v]) => [r, { ...v, y: 2019, n: 'dom' }])), items: ['cud-petra'], trips: [{ title: 'Rzym', start: '2015-05-01', end: '2015-05-05', regions: ['ITA-lazio'] }] });
-  assert.equal(old.code, 200, 'stara kopia z podróżami, latami i notatkami'); assert.deepEqual(old.body, { skipped: 0, visits: dump.visits });
+  assert.equal(old.code, 200, 'stara kopia z podróżami, latami i notatkami'); assert.deepEqual(old.body, { skipped: 0, visits: dump.visits, home: null });
 });
 
 test('obca strona nie może zmieniać mapy', async () => {

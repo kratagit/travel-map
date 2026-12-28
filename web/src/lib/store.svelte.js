@@ -19,6 +19,10 @@ class Store {
   systemDark = $state(matchMedia('(prefers-color-scheme: dark)').matches);
   /** Szybkie zaznaczanie: dotknięcie mapy od razu zmienia status. */
   quick = $state(false);
+  /** Dom: { id: region, p: [długość, szerokość] } albo null. Od niego liczą się statystyki. */
+  home = $state.raw(null);
+  /** Czekamy, aż ktoś wskaże dom na mapie. */
+  picking = $state(false);
   /** Region wskazany na mapie lub na liście. */
   focus = $derived(this.route.view === 'kraj' && this.route.sub ? this.route.sub : null);
   /** Polecenie dla mapy: { box } albo { point, zoom }. */
@@ -35,7 +39,7 @@ class Store {
   });
 
   constructor() {
-    addEventListener('hashchange', () => (this.route = parse()));
+    addEventListener('hashchange', () => { this.route = parse(); if (this.route.view !== 'mapa') this.picking = false; });
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => (this.systemDark = e.matches));
   }
 
@@ -53,7 +57,7 @@ class Store {
   say(text, undo) { clearTimeout(this.#timer); this.toast = { text, undo }; this.#timer = setTimeout(() => (this.toast = null), undo ? 7000 : 4000); }
 
   async boot() { this.apply(await api.get('/state')); }
-  apply(s) { this.visits = s.visits; }
+  apply(s) { this.visits = s.visits; this.home = s.home ?? null; }
 
   // Zapisy idą po kolei, żeby szybkie klikanie nie zamieniło ich kolejności na serwerze.
   #queue = Promise.resolve();
@@ -68,6 +72,15 @@ class Store {
     put(set);
     this.#send(() => api.put('/visits', { set }), () => put(prev));
     if (label) this.say(label, () => this.setVisits(prev));
+  }
+  #from = 'ustawienia';
+  pickHome() { this.#from = this.route.view; this.go('mapa'); this.picking = true; }
+  /** Wraca do panelu, z którego zaczęto wskazywanie. */
+  donePicking() { if (this.picking) { this.picking = false; this.go(this.#from); } }
+  setHome(home, quiet = false) {
+    const prev = this.home; this.home = home; this.donePicking();
+    this.#send(() => api.put('/home', { home }), () => (this.home = prev));
+    if (!quiet) this.say(home ? `Dom: ${region.get(home.id).name}` : 'Usunięto dom', () => this.setHome(prev, true));
   }
   /** Ustawia status regionu albo go usuwa, gdy już taki ma. */
   toggle(id, s = 'visited', quiet = false) {

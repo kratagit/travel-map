@@ -4,8 +4,9 @@
   import { countries, loadMap, region, regionsOf } from './data.js';
   import { store } from './store.svelte.js';
   import Flag from './Flag.svelte';
+  import Icon from './Icon.svelte';
 
-  const nf = new Intl.NumberFormat('pl-PL', { useGrouping: 'always' }), about = (km) => `około ${nf.format(+km.toPrecision(km < 1000 ? 2 : 3))}`;
+  const nf = new Intl.NumberFormat('pl-PL', { useGrouping: 'always' }), short = (km) => nf.format(+km.toPrecision(km < 1000 ? 2 : 3)), about = (km) => `około ${short(km)}`;
   const been = $derived(countries.filter((c) => store.status.get(c.id) === 'visited'));
   /** Zaznaczone regiony; kraj bez wskazanych regionów liczy się w całości. */
   const spots = $derived(been.flatMap((c) => {
@@ -20,10 +21,14 @@
 
   let world = $state.raw(null);
   onMount(() => { loadMap().then(([w]) => (world = w)).catch(() => {}); });
-  /** Najdalej wysunięte miejsca, liczone z granic, a nie ze środków. */
-  const edges = $derived.by(() => {
-    if (!world || spots.length < 2) return [];
-    const left = new Set(spots.map((s) => s.id)), box = new Map();
+  const vec = ([x, y]) => { const a = (x * Math.PI) / 180, b = (y * Math.PI) / 180, c = Math.cos(b); return [c * Math.cos(a), c * Math.sin(a), Math.sin(b)]; };
+  const angle = (dot) => 6371 * Math.acos(Math.max(-1, Math.min(1, dot))), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+  const home = $derived(store.home && region.get(store.home.id)), away = $derived(home ? spots.filter((s) => s.id !== home.id && s.id !== home.c) : []);
+  /** Najdalej od domu: w ogóle i w każdą stronę świata. */
+  const reach = $derived.by(() => {
+    if (!world || !away.length) return [];
+    const [hx, hy] = store.home.p, hv = vec(store.home.p), left = new Set(away.map((s) => s.id)), box = new Map();
     for (const k of ['regions', 'countries']) {
       const geometries = world.objects[k].geometries.filter((g) => left.has(g.properties.id));
       for (const f of feature(world, { type: 'GeometryCollection', geometries }).features) {
@@ -32,17 +37,20 @@
         if (b[0] <= b[2]) box.set(f.properties.id, b);
       }
     }
-    // Bardzo małe obszary nie mają kształtu, a te na linii zmiany daty mają go po obu stronach mapy: wtedy liczy się środek.
-    const at = ({ id, p }) => { const b = box.get(id) ?? [...p, ...p]; return b[2] - b[0] > 180 ? [p[0], b[1], p[0], b[3]] : b; };
-    const top = (i, sign) => spots.reduce((a, s) => { const v = at(s)[i] * sign; return !a || v > a.v ? { v, s } : a; }, null).s;
-    return [['północ', top(3, 1)], ['południe', top(1, -1)], ['wschód', top(2, 1)], ['zachód', top(0, -1)]];
+    const all = away.map((s) => {
+      // Bardzo małe obszary nie mają kształtu, a te na linii zmiany daty mają go po obu stronach mapy: wtedy liczy się środek.
+      const [x, y] = s.p, b = box.get(s.id) ?? [x, y, x, y], split = b[2] - b[0] > 180, dx = ((((x - hx) % 360) + 540) % 360) - 180, dy = y - hy;
+      return { s, km: angle(dot(hv, vec(s.p))), dx, dy, n: b[3] - hy, so: hy - b[1], e: split ? dx : dx + b[2] - x, w: split ? -dx : x - b[0] - dx };
+    });
+    // Kierunek liczy się tylko wtedy, gdy środek obszaru naprawdę leży po tej stronie domu.
+    const top = (key, ok = () => true) => all.filter(ok).reduce((a, q) => (!a || q[key] > a[key] ? q : a), null);
+    return [['ogółem', top('km')], ['północ', top('n', (q) => q.dy > 0)], ['południe', top('so', (q) => q.dy < 0)], ['wschód', top('e', (q) => q.dx > 0)], ['zachód', top('w', (q) => q.dx < 0)]].filter(([, q]) => q);
   });
   const apart = $derived.by(() => {
     if (spots.length < 2) return null;
-    const v = spots.map(({ p: [x, y] }) => { const a = (x * Math.PI) / 180, b = (y * Math.PI) / 180, c = Math.cos(b); return [c * Math.cos(a), c * Math.sin(a), Math.sin(b)]; });
-    let low = 2, pair = null;
-    for (let i = 0; i < v.length; i++) for (let j = i + 1; j < v.length; j++) { const d = v[i][0] * v[j][0] + v[i][1] * v[j][1] + v[i][2] * v[j][2]; if (d < low) { low = d; pair = [spots[i], spots[j]]; } }
-    return { pair, km: 6371 * Math.acos(Math.max(-1, Math.min(1, low))) };
+    const v = spots.map((s) => vec(s.p)); let low = 2, pair = null;
+    for (let i = 0; i < v.length; i++) for (let j = i + 1; j < v.length; j++) { const d = dot(v[i], v[j]); if (d < low) { low = d; pair = [spots[i], spots[j]]; } }
+    return { pair, km: angle(low) };
   });
   const show = (s) => (region.has(s.id) ? store.showRegion(s.id) : store.showCountry(s.id));
 </script>
@@ -54,9 +62,14 @@
       {#if parts}<div><dt>Regiony</dt><dd>{nf.format(parts)}</dd></div>{/if}
       <div><dt>Obszar</dt><dd>{about(area)} km²</dd></div>
     </dl>
-    {#if edges.length}
-      <h2>Najdalej na</h2>
-      <ul class="rows">{#each edges as [k, s] (k)}<li><button class="row" onclick={() => show(s)}><span class="side">{k}</span><span class="nm">{label(s)}</span><Flag iso={s.c.iso} /></button></li>{/each}</ul>
+    {#if home}
+      <h2>Najdalej od domu</h2>
+      {#if away.length}<ul class="rows">{#each reach as [k, { s, km }] (k)}<li><button class="row" onclick={() => show(s)}><span class="side">{k}</span><span class="nm">{label(s)}</span><span class="dist">{short(km)} km</span><Flag iso={s.c.iso} /></button></li>{/each}</ul>
+      {:else}<p class="empty">Zaznacz coś poza domem, a zobaczysz tu odległości.</p>{/if}
+    {:else}
+      <h2>Najdalej od domu</h2>
+      <p>Wskaż dom, a zobaczysz, jak daleko od niego i w którą stronę są Twoje miejsca.</p>
+      <button class="btn ask-home" onclick={() => store.pickHome()}><Icon n="home" />Wskaż dom na mapie</button>
     {/if}
     {#if apart}
       <h2>Najdalej od siebie</h2>

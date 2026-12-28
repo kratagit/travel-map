@@ -15,6 +15,8 @@ class Fail extends Error { constructor(statusCode, message) { super(message); th
 const obj = (properties, required = Object.keys(properties)) => ({ body: { type: 'object', additionalProperties: false, required, properties } });
 const status = { enum: ['visited', 'want'] };
 const visit = { type: 'object', additionalProperties: false, required: ['s'], properties: { s: status } };
+/** Dom: region i dokładny punkt [długość, szerokość] albo null. */
+const home = { anyOf: [{ type: 'null' }, { type: 'object', additionalProperties: false, required: ['id', 'p'], properties: { id: { type: 'string' }, p: { type: 'array', minItems: 2, maxItems: 2, items: [{ type: 'number', minimum: -180, maximum: 180 }, { type: 'number', minimum: -90, maximum: 90 }] } } }] };
 const today = () => new Date().toISOString().slice(0, 10);
 
 export function createApp({ dbFile, webDir, logger = false } = {}) {
@@ -22,7 +24,11 @@ export function createApp({ dbFile, webDir, logger = false } = {}) {
   const app = Fastify({ logger, bodyLimit: 4 * 1024 * 1024, ajv: { customOptions: { coerceTypes: false, removeAdditional: false } } });
   app.addHook('onClose', async () => db.close());
 
-  const state = () => ({ visits: Object.fromEntries(db.all('SELECT region, status FROM visits').map((v) => [v.region, { s: v.status }])) });
+  const state = () => {
+    const h = db.get('SELECT region, lon, lat FROM home');
+    return { visits: Object.fromEntries(db.all('SELECT region, status FROM visits').map((v) => [v.region, { s: v.status }])), home: h ? { id: h.region, p: [h.lon, h.lat] } : null };
+  };
+  const setHome = (h) => (h ? db.run('INSERT OR REPLACE INTO home (id, region, lon, lat) VALUES (1, ?, ?, ?)', h.id, ...h.p) : db.run('DELETE FROM home'));
 
   app.register(async (api) => {
     api.addHook('onRequest', async (req, reply) => {
@@ -46,16 +52,22 @@ export function createApp({ dbFile, webDir, logger = false } = {}) {
       });
       return { ok: true };
     });
+    api.put('/home', { schema: obj({ home }) }, async (req) => {
+      const h = req.body.home; if (h && !has(INDEX.regions, h.id)) throw new Fail(400, `Nieznany region: ${h.id}`);
+      setHome(h); return { ok: true };
+    });
     api.get('/export', async (req, reply) => {
       reply.header('content-disposition', `attachment; filename="travel-map-${today()}.json"`);
       return { app: 'travel-map', version: 1, exported: today(), ...state() };
     });
     // Starsze kopie mają też podróże, miejsca, lata i notatki; wczytujemy z nich same zaznaczenia.
-    api.post('/import', { schema: { body: { type: 'object', required: ['app', 'visits'], properties: { app: { const: 'travel-map' }, visits: { type: 'object', maxProperties: 5000, additionalProperties: { type: 'object', required: ['s'], properties: { s: status } } } } } } }, async (req) => {
+    api.post('/import', { schema: { body: { type: 'object', required: ['app', 'visits'], properties: { app: { const: 'travel-map' }, visits: { type: 'object', maxProperties: 5000, additionalProperties: { type: 'object', required: ['s'], properties: { s: status } } }, home } } } }, async (req) => {
       let skipped = 0;
       db.tx(() => {
         db.run('DELETE FROM visits');
         for (const [r, v] of Object.entries(req.body.visits)) if (has(PLACES, r)) db.run('INSERT INTO visits (region, status) VALUES (?, ?)', r, v.s); else skipped++;
+        // Kopia sprzed dodania domu nic o nim nie mówi, więc go nie zmienia.
+        const h = req.body.home; if (h && !has(INDEX.regions, h.id)) skipped++; else if (h !== undefined) setHome(h);
       });
       return { skipped, ...state() };
     });

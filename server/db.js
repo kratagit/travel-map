@@ -14,6 +14,14 @@ export function openDb(file) {
       region TEXT PRIMARY KEY,
       status TEXT NOT NULL CHECK (status IN ('visited', 'want'))
     ) STRICT, WITHOUT ROWID;
+
+    -- Dom: najwyżej jeden wiersz.
+    CREATE TABLE IF NOT EXISTS home (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      region TEXT NOT NULL,
+      lon REAL NOT NULL,
+      lat REAL NOT NULL
+    ) STRICT;
   `);
   const cache = new Map();
   const q = (sql) => { let s = cache.get(sql); if (!s) cache.set(sql, (s = db.prepare(sql))); return s; };

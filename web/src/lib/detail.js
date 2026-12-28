@@ -1,6 +1,9 @@
 // Szczegóły z OpenStreetMap (kafelki OpenFreeMap, schemat OpenMapTiles), rysowane w kolorach tej mapy.
 const TILEJSON = 'https://tiles.openfreemap.org/planet';
+/** Od tego przybliżenia widać mniejsze miasta i dokładną wodę. */
 export const DETAIL_FROM = 5.5;
+/** Drogi dopiero wtedy, gdy region wypełnia ekran; wcześniej myliłyby się z granicami. */
+export const ROADS_FROM = 8;
 
 /** Opis źródła kafelków; pobierany dopiero, gdy ktoś przybliży mapę. */
 export async function loadDetail() {
@@ -17,19 +20,19 @@ const width = (...w) => ['interpolate', ['exponential', 1.5], ['zoom'], ...w];
 /** Warstwy pod granicami: woda, zabudowa, drogi. */
 export function groundLayers(p) {
   const src = (layer) => ({ source: 'osm', 'source-layer': layer });
-  const road = (id, minzoom, classes, color, w) => ({ id, type: 'line', ...src('transportation'), minzoom, filter: cls(...classes), layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': width(...w) } });
+  const road = (id, minzoom, classes, color, w) => ({ id, type: 'line', ...src('transportation'), minzoom, filter: cls(...classes), layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': width(...w), 'line-opacity': ['interpolate', ['linear'], ['zoom'], minzoom, 0, minzoom + 0.7, 1] } });
   return [
-    { id: 'osm-town', type: 'fill', ...src('landuse'), minzoom: 8, filter: cls('residential', 'suburb', 'neighbourhood'), paint: { 'fill-color': p.ink, 'fill-opacity': 0.05 } },
+    { id: 'osm-town', type: 'fill', ...src('landuse'), minzoom: 9.5, filter: cls('residential', 'suburb', 'neighbourhood'), paint: { 'fill-color': p.ink, 'fill-opacity': 0.05 } },
     { id: 'osm-water', type: 'fill', ...src('water'), minzoom: DETAIL_FROM, filter: ['!=', ['get', 'brunnel'], 'tunnel'], paint: { 'fill-color': ['interpolate', ['linear'], ['zoom'], DETAIL_FROM, p.sea, 7.5, p.water] } },
-    { id: 'osm-river', type: 'line', ...src('waterway'), minzoom: 7, filter: ['!=', ['get', 'brunnel'], 'tunnel'], layout: { 'line-cap': 'round' }, paint: { 'line-color': p.river, 'line-width': width(7, 0.6, 12, 1.6, 16, 4) } },
+    { id: 'osm-river', type: 'line', ...src('waterway'), minzoom: ROADS_FROM, filter: ['!=', ['get', 'brunnel'], 'tunnel'], layout: { 'line-cap': 'round' }, paint: { 'line-color': p.river, 'line-width': width(8, 0.6, 12, 1.6, 16, 4) } },
     { id: 'osm-building', type: 'fill', ...src('building'), minzoom: 14, paint: { 'fill-color': p.ink, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14, 0, 15, 0.09] } },
-    { id: 'osm-rail', type: 'line', ...src('transportation'), minzoom: 10, filter: cls('rail'), paint: { 'line-color': p.road, 'line-width': width(10, 0.5, 16, 1.6), 'line-dasharray': [4, 2] } },
+    { id: 'osm-rail', type: 'line', ...src('transportation'), minzoom: 11, filter: cls('rail'), paint: { 'line-color': p.road, 'line-width': width(11, 0.5, 16, 1.6), 'line-dasharray': [4, 2] } },
     road('osm-path', 14, ['path', 'track'], p.road, [14, 0.6, 16, 1.4]),
-    road('osm-street', 12, ['minor', 'service'], p.road, [12, 0.4, 14, 1.8, 16, 7]),
-    road('osm-local', 9.5, ['secondary', 'tertiary'], p.road, [9.5, 0.5, 12, 1.6, 16, 11]),
-    road('osm-main', 7.5, ['primary'], p.main, [7.5, 0.5, 12, 2.2, 16, 13]),
-    road('osm-fast', DETAIL_FROM, ['motorway', 'trunk'], p.main, [5.5, 0.5, 9, 1.5, 12, 3, 16, 15]),
-    { id: 'osm-border', type: 'line', ...src('boundary'), minzoom: 8, filter: ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]], layout: { 'line-join': 'round' }, paint: { 'line-color': p.border, 'line-width': width(8, 1.3, 14, 2.6), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 8, 0, 9, 1] } }
+    road('osm-street', 12.5, ['minor', 'service'], p.road, [12.5, 0.5, 14, 1.8, 16, 7]),
+    road('osm-local', 10.8, ['secondary', 'tertiary'], p.road, [10.8, 0.6, 12.5, 1.6, 16, 11]),
+    road('osm-main', 9.4, ['primary'], p.main, [9.4, 0.5, 12, 2, 16, 13]),
+    road('osm-fast', ROADS_FROM, ['motorway', 'trunk'], p.main, [8, 0.6, 9.5, 1.2, 12, 2.8, 16, 15]),
+    { id: 'osm-border', type: 'line', ...src('boundary'), minzoom: 8, filter: ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]], layout: { 'line-join': 'round' }, paint: { 'line-color': p.edge, 'line-width': width(8, 1.9, 14, 2.8), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 8, 0, 9, 1] } }
   ];
 }
 

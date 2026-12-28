@@ -1,22 +1,24 @@
 <script>
   import { onMount, untrack } from 'svelte';
-  import { Map as GLMap, setWorkerCount, setWorkerUrl } from 'maplibre-gl';
+  import { Map as GLMap, Marker, setWorkerCount, setWorkerUrl } from 'maplibre-gl';
   import 'maplibre-gl/dist/maplibre-gl.css';
   import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
   import { feature, mesh } from 'topojson-client';
   import { countries, country, loadMap, region, regions, regionsOf } from './data.js';
-  import { DETAIL_FROM, groundLayers, loadDetail, nameLayers } from './detail.js';
+  import { DETAIL_FROM, ROADS_FROM, groundLayers, loadDetail, nameLayers } from './detail.js';
   import { DEMO } from './api.js';
   import { PAL } from './palette.js';
   import { store } from './store.svelte.js';
   import Icon from './Icon.svelte';
+  import Menu from './Menu.svelte';
 
   setWorkerUrl(workerUrl);
   // Kraje, regiony i punkty przetwarzają się równolegle; domyślnie robi to jeden wątek.
   setWorkerCount(Math.max(1, Math.min(4, Math.floor((navigator.hardwareConcurrency || 4) / 2))));
   const NARROW = matchMedia('(max-width: 860px)'), HOVER = matchMedia('(hover: hover)').matches, CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let el = $state(), map = $state.raw(null), problem = $state(''), tip = $state.raw(null), scope = $state(0), osm = $state(false), down = $state(false);
-  const level = $derived(store.level);
+  /** Dom wskazuje się w regionie, więc na ten czas mapa pokazuje regiony. */
+  const level = $derived(store.picking ? 'regiony' : store.level);
   const globe = $derived(store.globe ?? NARROW.matches);
   /** Z bliska krzywizny nie widać, a płaską mapę rysuje się dużo szybciej. */
   const projection = () => ({ type: globe ? ['interpolate', ['linear'], ['zoom'], 5, 'vertical-perspective', 6.5, 'mercator'] : 'mercator' });
@@ -36,16 +38,16 @@
     return g.getImageData(0, 0, n, n);
   };
 
-  // W zbliżeniu odwiedzone obszary bledną, żeby było na nich widać drogi i nazwy.
-  const fillOf = (p, one = 'visited') => { const at = (c) => ['match', S, 1, c, 3, p.tint, p.land]; return detail && one === 'visited' ? ['interpolate', ['linear'], ['zoom'], DETAIL_FROM, at(p.visited), 7.5, at(p.soaked), 12, at(p.mist)] : at(p[one]); };
+  // Odwiedzone obszary bledną dopiero razem z pojawieniem się dróg, żeby było je na nich widać.
+  const fillOf = (p, one = 'visited') => { const at = (c) => ['match', S, 1, c, 3, p.tint, p.land]; return detail && one === 'visited' ? ['interpolate', ['linear'], ['zoom'], ROADS_FROM - 0.4, at(p.visited), ROADS_FROM + 1, at(p.soaked), 12, at(p.mist)] : at(p[one]); };
   const fade = (from, a, to, b, off = a) => (detail ? ['interpolate', ['linear'], ['zoom'], from, a, to, b] : off);
 
   function layers(p) {
     const fill = { 'fill-color': fillOf(p), 'fill-antialias': false, 'fill-opacity': ['case', ['boolean', ['feature-state', 'h'], false], 0.82, 1] };
-    const lined = { 'fill-pattern': 'hatch', 'fill-antialias': false, 'fill-opacity': fade(DETAIL_FROM, 0.75, 8, 0.3) }, none = ['in', ['get', 'id'], ['literal', []]];
+    const lined = { 'fill-pattern': 'hatch', 'fill-antialias': false, 'fill-opacity': fade(ROADS_FROM, 0.75, 9.5, 0.3) }, none = ['in', ['get', 'id'], ['literal', []]];
     const dot = { 'circle-color': ['match', S, 1, p.visited, 2, p.want, p.land], 'circle-stroke-color': ['match', S, 1, p.visited, 2, p.want, p.border], 'circle-stroke-width': 1.2,
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 2, 3, 3.2, 6, 5], 'circle-opacity': steps(1), 'circle-stroke-opacity': steps(1) };
-    const swap = (a, b) => { const e = ['match', S, 1, a, b]; return detail ? ['step', ['zoom'], e, 6.6, b] : e; };
+    const swap = (a, b) => { const e = ['match', S, 1, a, b]; return detail ? ['step', ['zoom'], e, ROADS_FROM + 0.3, b] : e; };
     const states = level === 'kraje', far = detail ? 9 : 24;
     const text = { 'text-color': swap(p.onvisited, p.ink), 'text-halo-color': swap(p.visited, p.halo), 'text-halo-width': 1.3 }, plain = { 'text-color': p.ink, 'text-halo-color': p.halo, 'text-halo-width': 1.3 };
     const font = { 'text-font': ['Barlow Medium'], 'text-max-width': 7, 'text-padding': 3 };
@@ -58,8 +60,8 @@
       { id: 'r-fill', type: 'fill', source: 'regions', filter: AREA, paint: fill },
       { id: 'r-hatch', type: 'fill', source: 'regions', filter: none, paint: lined },
       { id: 'lakes', type: 'fill', source: 'lakes', maxzoom: detail ? 7 : 24, paint: { 'fill-color': p.sea } },
-      { id: 'r-line', type: 'line', source: 'regions', filter: LINE, paint: { 'line-color': p.line, 'line-width': ['interpolate', ['linear'], ['zoom'], 2, 0.35, 5, 1.2], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 1.5, 0, 2.6, 1, 9, 1, 12, detail ? 0.4 : 1] } },
-      { id: 'c-line', type: 'line', source: 'countries', filter: LINE, maxzoom: far, paint: { 'line-color': p.border, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.55, 5, 1.9], 'line-opacity': fade(8, 1, 9, 0) } },
+      { id: 'r-line', type: 'line', source: 'regions', filter: LINE, paint: { 'line-color': detail ? ['interpolate', ['linear'], ['zoom'], ROADS_FROM - 0.4, p.line, ROADS_FROM + 0.6, p.edge] : p.line, 'line-width': ['interpolate', ['linear'], ['zoom'], 2, 0.35, 5, 1.2, 7, 1.7, 10, 2.2], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 1.5, 0, 2.6, 1, 10, 1, 12, detail ? 0.4 : 1] } },
+      { id: 'c-line', type: 'line', source: 'countries', filter: LINE, maxzoom: far, paint: { 'line-color': p.border, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.55, 5, 1.9, 8, 2.4], 'line-opacity': fade(8, 1, 9, 0) } },
       { id: 'c-sel', type: 'line', source: 'countries', filter: ['==', ['get', 'id'], ''], layout: { 'line-join': 'round' }, paint: { 'line-color': p.ink, 'line-width': 1.8, 'line-opacity': fade(9, 1, 10.5, 0) } },
       { id: 'r-sel', type: 'line', source: 'regions', filter: ['==', ['get', 'id'], ''], layout: { 'line-join': 'round' }, paint: { 'line-color': p.ink, 'line-width': 3, 'line-opacity': fade(9.5, 1, 11, 0) } },
       { id: 'c-dot', type: 'circle', source: 'cpoints', filter: ['has', 'zmax'], paint: dot },
@@ -99,8 +101,23 @@
   };
   const near = (fs, p) => fs.map((f) => [f.properties.id, map.project(f.geometry.coordinates)]).sort((a, b) => Math.hypot(a[1].x - p.x, a[1].y - p.y) - Math.hypot(b[1].x - p.x, b[1].y - p.y))[0][0];
 
+  /* Menu regionu: prawy przycisk myszy albo przytrzymanie palca. */
+  let menu = $state.raw(null), hold = 0, start = null, held = false, calm = 0;
+  const shut = () => { if (menu) { menu = null; calm = performance.now() + 500; hover(null); } };
+  function open(e) {
+    clearTimeout(hold); if (store.picking) return;
+    const id = hit(e.point); if (!id) return void shut();
+    const whole = level === 'kraje'; tip = null; hover(id, whole ? 'countries' : 'regions');
+    menu = { x: e.point.x, y: e.point.y, id, whole };
+  }
+
   function click(e) {
+    if (performance.now() < calm) return; // to kliknięcie tylko zamknęło menu albo puściło palec
     const id = hit(e.point);
+    if (store.picking) {
+      if (!id) return store.say('Tu jest woda. Dotknij miejsca na lądzie.');
+      const { lng, lat } = e.lngLat.wrap(); return store.setHome({ id, p: [+lng.toFixed(4), +lat.toFixed(4)] });
+    }
     if (!id) { if (store.route.view === 'kraj') store.go('mapa'); return; }
     if (store.quick) return level === 'kraje' ? store.toggleCountry(id) : store.toggle(id);
     if (level === 'kraje') store.go('kraj', id, '', store.route.view === 'kraj'); else store.openRegion(id);
@@ -110,13 +127,21 @@
     if (NARROW.matches ? e.point.y > el.clientHeight * 0.42 : e.point.x < PANEL + 30) map.easeTo({ center: e.lngLat, offset: aside(), duration: CALM ? 0 : 400 });
   }
 
+  // Safari na iPhonie nie zgłasza przytrzymania palca, więc mierzymy je sami.
+  function touch(m) {
+    m.on('touchstart', (e) => { clearTimeout(hold); held = false; start = e.point; if (e.points.length === 1) hold = setTimeout(() => { open(e); held = !!menu; }, 500); });
+    m.on('touchmove', (e) => { if (start && Math.hypot(e.point.x - start.x, e.point.y - start.y) > 8) clearTimeout(hold); });
+    for (const t of ['touchend', 'touchcancel']) m.on(t, () => { clearTimeout(hold); if (held) calm = performance.now() + 500; held = false; });
+    m.on('movestart', () => { clearTimeout(hold); shut(); });
+  }
+
   let hovered = null;
   function hover(id, src) {
     if (hovered && (hovered.id !== id || hovered.source !== src)) { map.setFeatureState(hovered, { h: false }); hovered = null; }
     if (id && !hovered) { hovered = { source: src, id }; map.setFeatureState(hovered, { h: true }); }
   }
   function move(e) {
-    if (map.isMoving()) return; // w trakcie przybliżania i przesuwania nie szukamy regionu pod kursorem
+    if (map.isMoving() || menu) return; // w trakcie przybliżania i przesuwania nie szukamy regionu pod kursorem
     const id = hit(e.point);
     map.getCanvas().style.cursor = id ? 'pointer' : '';
     hover(id, level === 'kraje' ? 'countries' : 'regions');
@@ -153,7 +178,7 @@
       });
       m.touchZoomRotate.disableRotation(); m.keyboard.disableRotation();
       m.on('error', (e) => console.error(e.error));
-      m.once('style.load', () => { if (dead) return; m.addImage('hatch', hatch(P), { pixelRatio: 2 }); map = m; home(false); m.on('zoom', () => { const z = m.getZoom(), n = z >= DETAIL_FROM ? 2 : z >= DETAIL_FROM - 0.5 ? 1 : 0; if (n !== scope) scope = n; }); if (!store.camera && store.route.view === 'kraj') { const f = region.get(store.focus); if (f) store.showRegion(f.id); else if (country.has(store.route.id)) store.camera = { box: country.get(store.route.id).b }; } if (HOVER) { m.on('mousemove', move); m.on('mouseout', () => { tip = null; hover(null); }); m.on('movestart', () => { tip = null; hover(null); }); } m.on('click', click); });
+      m.once('style.load', () => { if (dead) return; m.addImage('hatch', hatch(P), { pixelRatio: 2 }); map = m; home(false); m.on('zoom', () => { const z = m.getZoom(), n = z >= DETAIL_FROM ? 2 : z >= DETAIL_FROM - 0.5 ? 1 : 0; if (n !== scope) scope = n; }); if (!store.camera && store.route.view === 'kraj') { const f = region.get(store.focus); if (f) store.showRegion(f.id); else if (country.has(store.route.id)) store.camera = { box: country.get(store.route.id).b }; } if (HOVER) { m.on('mousemove', move); m.on('mouseout', () => { tip = null; hover(null); }); m.on('movestart', () => { tip = null; hover(null); }); } m.on('click', click); m.on('contextmenu', open); touch(m); });
     })().catch((e) => { console.error(e); problem = /webgl/i.test(e?.message ?? '') ? 'Ta przeglądarka nie obsługuje WebGL, więc mapa się nie wyświetli. Lista krajów i regionów działa normalnie.' : 'Nie udało się wczytać mapy. Odśwież stronę.'; });
     return () => { dead = true; map?.remove(); };
   });
@@ -196,6 +221,14 @@
     stripe('c-hatch', wc); stripe('r-hatch', wr);
   });
 
+  let pin = $state();
+  $effect(() => {
+    // Znacznik widać tylko podczas wskazywania, żeby było wiadomo, gdzie dom jest teraz.
+    const p = store.home?.p; if (!map || !p || !store.picking) return;
+    const m = new Marker({ element: pin.cloneNode(true), opacityWhenCovered: '0' }).setLngLat(p).addTo(map); m.getElement().hidden = false;
+    return () => m.remove();
+  });
+
   $effect(() => { if (map) { map.setFilter('c-sel', ['==', ['get', 'id'], store.route.view === 'kraj' ? store.route.id : '']); map.setFilter('r-sel', ['==', ['get', 'id'], store.focus ?? '']); } });
 
   $effect(() => {
@@ -212,6 +245,8 @@
 <div class={["map", { space: globe }]} bind:this={el} role="application" aria-label="Mapa świata. Kraje i regiony otworzysz też z wyszukiwarki."></div>
 {#if !map && !problem}<p class="mapmsg" role="status">Wczytuję mapę…</p>{/if}
 {#if problem}<p class="mapmsg">{problem}</p>{/if}
+<span class="pin" bind:this={pin} hidden><Icon n="home" /></span>
+{#if menu}{#key menu}<Menu {...menu} close={shut} />{/key}{/if}
 {#if tip}<div class="tip" style:transform="translate({Math.min(tip.x + 14, el.clientWidth - 230)}px, {tip.y + 16}px)"><b>{tip.a}</b>{#if tip.b}<span>{tip.b}</span>{/if}</div>{/if}
 
 <div class="tools">
@@ -226,6 +261,7 @@
   <button class="tool desk" aria-label="Przybliż" onclick={() => map?.zoomIn()}><Icon n="plus" /></button>
   <button class="tool desk" aria-label="Oddal" onclick={() => map?.zoomOut()}><Icon n="minus" /></button>
 </div>
-{#if store.quick}<p class="hint" role="status">Dotknij {level === 'kraje' ? 'kraju' : 'regionu'}, żeby go zaznaczyć lub odznaczyć</p>
+{#if store.picking}<div class="hint ask" role="status"><span>Dotknij mapy tam, gdzie mieszkasz. Możesz ją najpierw przybliżyć.</span><button onclick={() => store.donePicking()}>Anuluj</button></div>
+{:else if store.quick}<p class="hint" role="status">Dotknij {level === 'kraje' ? 'kraju' : 'regionu'}, żeby go zaznaczyć lub odznaczyć</p>
 {:else if map && store.route.view === 'mapa' && !Object.keys(store.visits).length}<p class="hint">Dotknij mapy, żeby zaznaczyć pierwsze miejsce{#if DEMO}. To demo: zapis tylko w tej przeglądarce{/if}</p>{/if}
 {#if osm && store.osm && scope === 2}<p class="credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>, <a href="https://www.openmaptiles.org/" target="_blank" rel="noreferrer">OpenMapTiles</a>, <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a></p>{/if}
