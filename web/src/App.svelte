@@ -9,6 +9,7 @@
   import Icon from './lib/Icon.svelte';
 
   const mapView = import('./lib/Map.svelte'); // osobny plik: silnik mapy nie opóźnia reszty
+  const shareView = () => import('./lib/Share.svelte'); // wczytuje się dopiero po otwarciu panelu
 
   let ready = $state(false), broken = $state('');
   const start = async () => { broken = ''; try { await Promise.all([loadData(), store.boot()]); ready = true; } catch (e) { broken = e.message; } };
@@ -44,8 +45,8 @@
 {#if ready}
   <div class={['app', { open }]} style:--sheet="{height}px">
     <main class="stage">{#await mapView}<p class="mapmsg">Wczytuję mapę…</p>{:then m}<m.default />{:catch}<p class="mapmsg">Nie udało się wczytać mapy. Odśwież stronę.</p>{/await}</main>
-    <header class="top"><Search />
-      {#each [['statystyki', 'Statystyki', 'stats'], ['ustawienia', 'Ustawienia', 'settings']] as [v, t, i]}<button class="tool" aria-label={t} title={t} aria-current={view === v ? 'page' : undefined} onclick={() => (view === v ? close() : store.go(v))}><Icon n={i} /></button>{/each}</header>
+    <header class="top"><Search short={mobile} />
+      {#each [['wyslij', 'Wyślij mapę', 'share'], ['statystyki', 'Statystyki', 'stats'], ['ustawienia', 'Ustawienia', 'settings']] as [v, t, i]}<button class="tool" aria-label={t} title={t} aria-current={view === v ? 'page' : undefined} onclick={() => (view === v ? close() : store.go(v))}><Icon n={i} /></button>{/each}</header>
     {#if open}
       <aside class={['panel', { dragging: drag !== null }]}>
         {#if mobile}<button class="grip" aria-label="Zmień wysokość panelu" onpointerdown={down} onpointermove={slide} onpointerup={up} onpointercancel={() => { grab = null; drag = null; }} onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); snap = snap === 'full' ? 'half' : 'full'; } }}></button>{/if}
@@ -53,6 +54,7 @@
         <div class="scroll" bind:this={body}>
           {#if view === 'kraj'}{#key store.route.id}<Country id={store.route.id} />{/key}
           {:else if view === 'statystyki'}<Stats />
+          {:else if view === 'wyslij'}{#await shareView() then m}<m.default />{:catch}<section><h1>Wyślij mapę</h1><p class="empty">Nie udało się wczytać. Odśwież stronę.</p></section>{/await}
           {:else}<Settings />{/if}
         </div>
       </aside>

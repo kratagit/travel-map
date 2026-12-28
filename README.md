@@ -29,6 +29,8 @@ to zwykle wystarcza. Jeśli wystawiasz ją do internetu, dodaj hasło w reverse 
 - **Mapa** w dwóch poziomach: kraje i regiony. Płaska lub jako globus.
 - **Szybkie zaznaczanie**: dotknięcie mapy od razu zmienia status. Każdą zmianę można cofnąć.
 - **Statystyki** z samych zaznaczeń: kraje, regiony, obszar, najdalej wysunięte miejsca.
+- **Wysyłanie mapy**: PDF (A4, ostry przy każdym powiększeniu) albo jedno zdjęcie. Pokazuje same odwiedzone obszary jako kolaż wycinków
+  albo cały świat. Plik powstaje w przeglądarce. Przyciski „Wyślij” i „Kopiuj” wymagają HTTPS (lub localhost), pobieranie działa zawsze.
 
 ## Kopia zapasowa
 

@@ -3,7 +3,7 @@ import { country, countries, region, regionsOf } from './data.js';
 
 const saved = (k, d) => { try { return localStorage.getItem('travel-map.' + k) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem('travel-map.' + k, v); } catch { /* tryb prywatny */ } };
-const parse = () => { const [view = '', id = '', sub = ''] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent); return ['kraj', 'statystyki', 'ustawienia'].includes(view) ? { view, id, sub } : { view: 'mapa', id: '', sub: '' }; };
+const parse = () => { const [view = '', id = '', sub = ''] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent); return ['kraj', 'wyslij', 'statystyki', 'ustawienia'].includes(view) ? { view, id, sub } : { view: 'mapa', id: '', sub: '' }; };
 
 /** Przybliżenie, przy którym obszar o danej powierzchni wypełnia sensowną część ekranu. */
 const zoomFor = (km) => Math.max(2.6, Math.min(8, 12.6 - Math.log2(Math.sqrt(Math.max(km, 1)))));

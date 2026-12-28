@@ -3,6 +3,8 @@
   import { store } from './store.svelte.js';
   import Icon from './Icon.svelte';
   import Flag from './Flag.svelte';
+  /** Na telefonie obok pola są jeszcze trzy przyciski. */
+  let { short = false } = $props();
   let q = $state(''), open = $state(false), at = $state(0), input, box;
   const found = $derived.by(() => {
     const s = norm(q.trim()); if (s.length < 2) return [];
@@ -23,7 +25,7 @@
 <svelte:window onkeydown={slash} onpointerdown={(e) => { if (!box.contains(e.target)) open = false; }} />
 <div class="search" bind:this={box}>
   <Icon n="search" />
-  <input bind:this={input} bind:value={q} type="search" placeholder="Szukaj kraju lub regionu" aria-label="Szukaj kraju lub regionu" role="combobox" aria-expanded={open && found.length > 0} aria-controls="found" aria-activedescendant={open && found[at] ? `f${at}` : undefined} autocomplete="off" onfocus={() => (open = true)} oninput={() => (open = true)} onkeydown={key} />
+  <input bind:this={input} bind:value={q} type="search" placeholder={short ? 'Szukaj miejsca' : 'Szukaj kraju lub regionu'} aria-label="Szukaj kraju lub regionu" role="combobox" aria-expanded={open && found.length > 0} aria-controls="found" aria-activedescendant={open && found[at] ? `f${at}` : undefined} autocomplete="off" onfocus={() => (open = true)} oninput={() => (open = true)} onkeydown={key} />
   {#if open && q.trim().length > 1}
     <div class="found" id="found" role="listbox" aria-label="Wyniki">
       {#each found as f, i}<button id="f{i}" role="option" aria-selected={i === at} tabindex="-1" onclick={() => choose(f)} onpointermove={() => (at = i)}><Flag iso={f.iso} /><span>{f.a}</span><small>{f.b}</small></button>

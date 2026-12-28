@@ -7,16 +7,13 @@
   import { countries, country, loadMap, region, regions, regionsOf } from './data.js';
   import { DETAIL_FROM, groundLayers, loadDetail, nameLayers } from './detail.js';
   import { DEMO } from './api.js';
+  import { PAL } from './palette.js';
   import { store } from './store.svelte.js';
   import Icon from './Icon.svelte';
 
   setWorkerUrl(workerUrl);
   // Kraje, regiony i punkty przetwarzają się równolegle; domyślnie robi to jeden wątek.
   setWorkerCount(Math.max(1, Math.min(4, Math.floor((navigator.hardwareConcurrency || 4) / 2))));
-  const PAL = {
-    light: { sea: '#dbe7ed', land: '#fbfcfc', tint: '#f1f7f3', line: '#c3d1d8', border: '#8fa7b3', ink: '#12303e', soft: '#5d7785', visited: '#13693f', want: '#1c7ac4', halo: '#ffffff', onvisited: '#ffffff', soaked: '#bddac9', water: '#c2dae6', river: '#a9cbdb', mist: '#cfe4d8', road: '#a6bab9', main: '#7f999f' },
-    dark: { sea: '#0c1922', land: '#21384a', tint: '#223c4a', line: '#345064', border: '#5d7d92', ink: '#e8f0f4', soft: '#9db3c0', visited: '#35a06a', want: '#5aa3ea', halo: '#0c1922', onvisited: '#04140c', soaked: '#2b6153', water: '#0c1922', river: '#10222e', mist: '#27544a', road: '#4f7280', main: '#7898a6' }
-  };
   const NARROW = matchMedia('(max-width: 860px)'), HOVER = matchMedia('(hover: hover)').matches, CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let el = $state(), map = $state.raw(null), problem = $state(''), tip = $state.raw(null), scope = $state(0), osm = $state(false), down = $state(false);
   const level = $derived(store.level);
