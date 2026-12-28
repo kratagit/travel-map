@@ -6,7 +6,8 @@ Prywatna mapa odwiedzonych krajów i regionów na własnym serwerze. Działa w p
 Mapa świata, czcionki i flagi są w obrazie i działają bez internetu.
 
 Po przybliżeniu przeglądarka dociąga miasta, drogi i ulice z OpenStreetMap przez [OpenFreeMap](https://openfreemap.org) (za darmo, bez klucza).
-Ten serwis widzi wtedy adres IP i oglądany obszar, ale nie Twoje zaznaczenia. Wyłączysz to w ustawieniach.
+Ten serwis widzi wtedy adres IP i oglądany obszar, ale nie Twoje zaznaczenia. W ustawieniach wyłączysz szczegóły albo
+przesuniesz moment, w którym się pojawiają.
 
 ## Uruchomienie
 

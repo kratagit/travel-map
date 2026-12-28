@@ -16,6 +16,8 @@ class Store {
   theme = $state(saved('theme', 'auto'));
   /** Miasta, drogi i ulice z OpenStreetMap po przybliżeniu. */
   osm = $state(saved('osm', '1') === '1');
+  /** Kiedy pojawiają się szczegóły: -1 wcześniej, 0 normalnie, 1 później. */
+  when = $state(Math.sign(+saved('when', '0')) || 0);
   systemDark = $state(matchMedia('(prefers-color-scheme: dark)').matches);
   /** Szybkie zaznaczanie: dotknięcie mapy od razu zmienia status. */
   quick = $state(false);
@@ -51,6 +53,7 @@ class Store {
   setLevel(v) { this.level = v; save('level', v); }
   setGlobe(v) { this.globe = v; save('globe', v ? '1' : '0'); }
   setOsm(v) { this.osm = v; save('osm', v ? '1' : '0'); }
+  setWhen(v) { this.when = v; save('when', String(v)); }
   setTheme(v) { this.theme = v; save('theme', v); }
 
   #timer;

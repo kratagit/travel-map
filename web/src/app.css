@@ -146,6 +146,7 @@ label { display: block; font-size: 13px; color: var(--soft); }
 .where > svg { color: var(--soft); flex: none; }
 .where > span { flex: 1; }
 .foot.tight { margin-top: 8px; }
+.when { margin-top: 6px; }
 .ask-home { margin-top: 10px; }
 .warn { background: var(--well); border-radius: 12px; padding: 13px; margin-top: 10px; display: grid; gap: 11px; }
 .switch { display: flex; gap: 11px; align-items: center; padding: 6px 0; font-size: 15px; color: var(--ink); cursor: pointer; }

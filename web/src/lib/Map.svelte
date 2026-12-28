@@ -24,6 +24,8 @@
   const projection = () => ({ type: globe ? ['interpolate', ['linear'], ['zoom'], 5, 'vertical-perspective', 6.5, 'mercator'] : 'mercator' });
   /** Styl pod szczegóły z OpenStreetMap. Obowiązuje od startu, żeby mapa nie przeliczała się w trakcie pierwszego przybliżenia. */
   const detail = $derived(store.osm && !down);
+  /** Przesunięcie szczegółów z ustawień: ujemne pokazuje je wcześniej, dodatnie później. */
+  const shift = $derived(store.when * 1.5), roads = $derived(ROADS_FROM + shift);
 
   const pts = (list) => ({ type: 'FeatureCollection', features: list.map(([p, props]) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: p }, properties: props })) });
   // Do tego przybliżenia obszar jest mniejszy niż ok. 10 px, więc zastępuje go kółko.
@@ -39,46 +41,46 @@
   };
 
   // Odwiedzone obszary bledną dopiero razem z pojawieniem się dróg, żeby było je na nich widać.
-  const fillOf = (p, one = 'visited') => { const at = (c) => ['match', S, 1, c, 3, p.tint, p.land]; return detail && one === 'visited' ? ['interpolate', ['linear'], ['zoom'], ROADS_FROM - 0.4, at(p.visited), ROADS_FROM + 1, at(p.soaked), 12, at(p.mist)] : at(p[one]); };
+  const fillOf = (p, one = 'visited') => { const at = (c) => ['match', S, 1, c, 3, p.tint, p.land]; return detail && one === 'visited' ? ['interpolate', ['linear'], ['zoom'], roads - 0.4, at(p.visited), roads + 1, at(p.soaked), 12, at(p.mist)] : at(p[one]); };
   const fade = (from, a, to, b, off = a) => (detail ? ['interpolate', ['linear'], ['zoom'], from, a, to, b] : off);
 
   function layers(p) {
     const fill = { 'fill-color': fillOf(p), 'fill-antialias': false, 'fill-opacity': ['case', ['boolean', ['feature-state', 'h'], false], 0.82, 1] };
-    const lined = { 'fill-pattern': 'hatch', 'fill-antialias': false, 'fill-opacity': fade(ROADS_FROM, 0.75, 9.5, 0.3) }, none = ['in', ['get', 'id'], ['literal', []]];
+    const lined = { 'fill-pattern': 'hatch', 'fill-antialias': false, 'fill-opacity': fade(roads, 0.75, roads + 1.5, 0.3) }, none = ['in', ['get', 'id'], ['literal', []]];
     const dot = { 'circle-color': ['match', S, 1, p.visited, 2, p.want, p.land], 'circle-stroke-color': ['match', S, 1, p.visited, 2, p.want, p.border], 'circle-stroke-width': 1.2,
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 2, 3, 3.2, 6, 5], 'circle-opacity': steps(1), 'circle-stroke-opacity': steps(1) };
-    const swap = (a, b) => { const e = ['match', S, 1, a, b]; return detail ? ['step', ['zoom'], e, ROADS_FROM + 0.3, b] : e; };
-    const states = level === 'kraje', far = detail ? 9 : 24;
+    const swap = (a, b) => { const e = ['match', S, 1, a, b]; return detail ? ['step', ['zoom'], e, roads + 0.3, b] : e; };
+    const states = level === 'kraje', far = detail ? roads + 1 : 24;
     const text = { 'text-color': swap(p.onvisited, p.ink), 'text-halo-color': swap(p.visited, p.halo), 'text-halo-width': 1.3 }, plain = { 'text-color': p.ink, 'text-halo-color': p.halo, 'text-halo-width': 1.3 };
     const font = { 'text-font': ['Barlow Medium'], 'text-max-width': 7, 'text-padding': 3 };
     return [
       // Wodę w zbliżeniu rysuje OpenStreetMap, więc tłem jest ląd: uproszczone brzegi nie zostawiają szpar.
-      { id: 'sea', type: 'background', paint: { 'background-color': detail ? ['step', ['zoom'], p.sea, 8, p.land] : p.sea } },
+      { id: 'sea', type: 'background', paint: { 'background-color': detail ? ['step', ['zoom'], p.sea, roads, p.land] : p.sea } },
       // Kraje zostają pod regionami, żeby ląd nie znikał, zanim wczytają się kafelki regionów.
       { id: 'c-fill', type: 'fill', source: 'countries', filter: AREA, paint: { ...fill, 'fill-color': fillOf(p, states ? 'visited' : 'tint') } },
       { id: 'c-hatch', type: 'fill', source: 'countries', filter: none, paint: lined },
       { id: 'r-fill', type: 'fill', source: 'regions', filter: AREA, paint: fill },
       { id: 'r-hatch', type: 'fill', source: 'regions', filter: none, paint: lined },
-      { id: 'lakes', type: 'fill', source: 'lakes', maxzoom: detail ? 7 : 24, paint: { 'fill-color': p.sea } },
-      { id: 'r-line', type: 'line', source: 'regions', filter: LINE, paint: { 'line-color': detail ? ['interpolate', ['linear'], ['zoom'], ROADS_FROM - 0.4, p.line, ROADS_FROM + 0.6, p.edge] : p.line, 'line-width': ['interpolate', ['linear'], ['zoom'], 2, 0.35, 5, 1.2, 7, 1.7, 10, 2.2], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 1.5, 0, 2.6, 1, 10, 1, 12, detail ? 0.4 : 1] } },
-      { id: 'c-line', type: 'line', source: 'countries', filter: LINE, maxzoom: far, paint: { 'line-color': p.border, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.55, 5, 1.9, 8, 2.4], 'line-opacity': fade(8, 1, 9, 0) } },
-      { id: 'c-sel', type: 'line', source: 'countries', filter: ['==', ['get', 'id'], ''], layout: { 'line-join': 'round' }, paint: { 'line-color': p.ink, 'line-width': 1.8, 'line-opacity': fade(9, 1, 10.5, 0) } },
-      { id: 'r-sel', type: 'line', source: 'regions', filter: ['==', ['get', 'id'], ''], layout: { 'line-join': 'round' }, paint: { 'line-color': p.ink, 'line-width': 3, 'line-opacity': fade(9.5, 1, 11, 0) } },
+      { id: 'lakes', type: 'fill', source: 'lakes', maxzoom: detail ? DETAIL_FROM + 1.5 + shift : 24, paint: { 'fill-color': p.sea } },
+      { id: 'r-line', type: 'line', source: 'regions', filter: LINE, paint: { 'line-color': detail ? ['interpolate', ['linear'], ['zoom'], roads - 0.4, p.line, roads + 0.6, p.edge] : p.line, 'line-width': ['interpolate', ['linear'], ['zoom'], 2, 0.35, 5, 1.2, 7, 1.7, 10, 2.2], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 1.5, 0, 2.6, 1, 10, 1, 12, detail ? 0.4 : 1] } },
+      { id: 'c-line', type: 'line', source: 'countries', filter: LINE, maxzoom: far, paint: { 'line-color': p.border, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.55, 5, 1.9, 8, 2.4], 'line-opacity': fade(roads, 1, roads + 1, 0) } },
+      { id: 'c-sel', type: 'line', source: 'countries', filter: ['==', ['get', 'id'], ''], layout: { 'line-join': 'round' }, paint: { 'line-color': p.ink, 'line-width': 1.8, 'line-opacity': fade(roads + 1, 1, roads + 2.5, 0) } },
+      { id: 'r-sel', type: 'line', source: 'regions', filter: ['==', ['get', 'id'], ''], layout: { 'line-join': 'round' }, paint: { 'line-color': p.ink, 'line-width': 3, 'line-opacity': fade(roads + 1.5, 1, roads + 3, 0) } },
       { id: 'c-dot', type: 'circle', source: 'cpoints', filter: ['has', 'zmax'], paint: dot },
       { id: 'r-dot', type: 'circle', source: 'rpoints', filter: ['has', 'zmax'], paint: dot },
-      { id: 'city-dot', type: 'circle', source: 'cities', minzoom: 4.6, maxzoom: detail ? 6 : 24, filter: ['<=', ['get', 'k'], ['step', ['zoom'], 2, 5, 4, 6, 6, 7, 7]], paint: { 'circle-radius': 2, 'circle-color': p.ink, 'circle-stroke-color': p.halo, 'circle-stroke-width': 1 } },
-      { id: 'city', type: 'symbol', source: 'cities', minzoom: 4.6, maxzoom: detail ? 6 : 24, filter: ['<=', ['get', 'k'], ['step', ['zoom'], 2, 5, 4, 6, 6, 7, 7]], layout: { ...font, 'text-field': ['get', 'n'], 'text-size': 11, 'text-variable-anchor': ['left', 'right', 'top'], 'text-radial-offset': 0.5, 'text-justify': 'auto', 'symbol-sort-key': ['get', 'k'] }, paint: plain },
+      { id: 'city-dot', type: 'circle', source: 'cities', minzoom: 4.6, maxzoom: detail ? Math.max(4.6, DETAIL_FROM + 0.5 + shift) : 24, filter: ['<=', ['get', 'k'], ['step', ['zoom'], 2, 5, 4, 6, 6, 7, 7]], paint: { 'circle-radius': 2, 'circle-color': p.ink, 'circle-stroke-color': p.halo, 'circle-stroke-width': 1 } },
+      { id: 'city', type: 'symbol', source: 'cities', minzoom: 4.6, maxzoom: detail ? Math.max(4.6, DETAIL_FROM + 0.5 + shift) : 24, filter: ['<=', ['get', 'k'], ['step', ['zoom'], 2, 5, 4, 6, 6, 7, 7]], layout: { ...font, 'text-field': ['get', 'n'], 'text-size': 11, 'text-variable-anchor': ['left', 'right', 'top'], 'text-radial-offset': 0.5, 'text-justify': 'auto', 'symbol-sort-key': ['get', 'k'] }, paint: plain },
       // Napisy, które i tak są już przezroczyste, nie zajmują miejsca ani czasu.
-      { id: 'r-label', type: 'symbol', source: 'rpoints', filter: ['has', 'n'], minzoom: 4, maxzoom: far, layout: { ...font, 'text-field': ['get', 'n'], 'text-size': ['interpolate', ['linear'], ['zoom'], 4, 11, 8, 14], 'symbol-sort-key': ['get', 'k'] }, paint: { ...text, 'text-opacity': fade(8, 1, 9, 0) } },
+      { id: 'r-label', type: 'symbol', source: 'rpoints', filter: ['has', 'n'], minzoom: 4, maxzoom: far, layout: { ...font, 'text-field': ['get', 'n'], 'text-size': ['interpolate', ['linear'], ['zoom'], 4, 11, 8, 14], 'symbol-sort-key': ['get', 'k'] }, paint: { ...text, 'text-opacity': fade(roads, 1, roads + 1, 0) } },
       { id: 'c-label', type: 'symbol', source: 'cpoints', minzoom: 1.6, maxzoom: states ? 24 : 5, layout: { ...font, 'text-font': ['Barlow Semibold'], 'text-field': ['get', 'n'], 'text-size': ['interpolate', ['linear'], ['zoom'], 2, 11, 6, 17], 'symbol-sort-key': ['get', 'k'] }, paint: states ? { 'text-opacity': 1, 'text-color': ['match', S, 1, p.onvisited, p.ink], 'text-halo-color': ['match', S, 1, p.visited, p.halo], 'text-halo-width': 1.3 } : { ...plain, 'text-opacity': FADE } }
     ];
   }
 
   /** Wszystkie warstwy w kolejności rysowania. Warstwy OpenStreetMap są tu od początku, ale ukryte do pierwszego przybliżenia. */
   function style(p) {
-    const only = { 'c-hatch': 'kraje', 'c-dot': 'kraje', 'r-fill': 'regiony', 'r-hatch': 'regiony', 'r-line': 'regiony', 'r-dot': 'regiony', 'r-label': 'regiony' }, names = nameLayers(p);
+    const only = { 'c-hatch': 'kraje', 'c-dot': 'kraje', 'r-fill': 'regiony', 'r-hatch': 'regiony', 'r-line': 'regiony', 'r-dot': 'regiony', 'r-label': 'regiony' }, names = nameLayers(p, shift);
     // Duże miasta mają pierwszeństwo przed nazwą regionu, mniejsze jej ustępują.
-    const under = { 'r-line': groundLayers(p), 'r-label': names.filter((l) => l.id !== 'osm-city'), 'c-label': names.filter((l) => l.id === 'osm-city') };
+    const under = { 'r-line': groundLayers(p, shift), 'r-label': names.filter((l) => l.id !== 'osm-city'), 'c-label': names.filter((l) => l.id === 'osm-city') };
     const show = (l, on) => ({ ...l, layout: { ...l.layout, visibility: on ? 'visible' : 'none' } });
     return layers(p).flatMap((l) => [...(under[l.id] ?? []).map((o) => show(o, osm && store.osm)), show(l, !only[l.id] || only[l.id] === level)]);
   }
@@ -178,7 +180,7 @@
       });
       m.touchZoomRotate.disableRotation(); m.keyboard.disableRotation();
       m.on('error', (e) => console.error(e.error));
-      m.once('style.load', () => { if (dead) return; m.addImage('hatch', hatch(P), { pixelRatio: 2 }); map = m; home(false); m.on('zoom', () => { const z = m.getZoom(), n = z >= DETAIL_FROM ? 2 : z >= DETAIL_FROM - 0.5 ? 1 : 0; if (n !== scope) scope = n; }); if (!store.camera && store.route.view === 'kraj') { const f = region.get(store.focus); if (f) store.showRegion(f.id); else if (country.has(store.route.id)) store.camera = { box: country.get(store.route.id).b }; } if (HOVER) { m.on('mousemove', move); m.on('mouseout', () => { tip = null; hover(null); }); m.on('movestart', () => { tip = null; hover(null); }); } m.on('click', click); m.on('contextmenu', open); touch(m); });
+      m.once('style.load', () => { if (dead) return; m.addImage('hatch', hatch(P), { pixelRatio: 2 }); map = m; home(false); m.on('zoom', gauge); if (!store.camera && store.route.view === 'kraj') { const f = region.get(store.focus); if (f) store.showRegion(f.id); else if (country.has(store.route.id)) store.camera = { box: country.get(store.route.id).b }; } if (HOVER) { m.on('mousemove', move); m.on('mouseout', () => { tip = null; hover(null); }); m.on('movestart', () => { tip = null; hover(null); }); } m.on('click', click); m.on('contextmenu', open); touch(m); });
     })().catch((e) => { console.error(e); problem = /webgl/i.test(e?.message ?? '') ? 'Ta przeglądarka nie obsługuje WebGL, więc mapa się nie wyświetli. Lista krajów i regionów działa normalnie.' : 'Nie udało się wczytać mapy. Odśwież stronę.'; });
     return () => { dead = true; map?.remove(); };
   });
@@ -186,6 +188,10 @@
   $effect(() => { if (map) { map.setProjection(projection()); } });
   let firstGlobe = true;
   $effect(() => { globe; if (map) { if (!firstGlobe) untrack(() => map.getZoom() < 3 && home(true)); firstGlobe = false; } });
+
+  /** Jak blisko jesteśmy progu szczegółów: 0 daleko, 1 tuż przed, 2 widać je. */
+  function gauge() { const z = map.getZoom() - DETAIL_FROM - shift, n = z >= 0 ? 2 : z >= -0.5 ? 1 : 0; if (n !== scope) scope = n; }
+  $effect(() => { shift; if (map) untrack(gauge); });
 
   // Kafelki OpenStreetMap włącza dopiero pierwsze przybliżenie. Bez internetu zostaje sama mapa podstawowa.
   let asked = false, tries = $state(0);
