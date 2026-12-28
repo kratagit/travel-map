@@ -35,9 +35,10 @@ function precompress() {
   };
 }
 
-export default defineConfig({
-  plugins: [svelte(), flags(), precompress()],
+export default defineConfig(({ mode }) => ({
+  // Demo trafia na hosting, który kompresuje pliki sam.
+  plugins: [svelte(), flags(), mode !== 'demo' && precompress()],
   worker: { format: 'es' },
   build: { target: 'es2022', chunkSizeWarningLimit: 1500, assetsInlineLimit: 0 },
   server: { proxy: { '/api': 'http://127.0.0.1:3000' } }
-});
+}));

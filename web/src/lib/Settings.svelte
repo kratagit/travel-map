@@ -1,7 +1,9 @@
 <script>
-  import { api } from './api.js';
+  import { api, DEMO } from './api.js';
   import { store } from './store.svelte.js';
   let file = $state.raw(null), input;
+  const today = new Date().toLocaleDateString('sv');
+  const copy = $derived(DEMO ? { href: 'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify({ app: 'travel-map', version: 1, exported: today, visits: store.visits })), download: `travel-map-${today}.json` } : { href: '/api/export', download: '' });
   async function choose(e) { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (d.app !== 'travel-map') throw 0; file = d; } catch { store.say('To nie jest kopia z Travel Map.'); } }
   async function restore() { try { const r = await api.post('/import', file); store.apply(r); file = null; store.say(r.skipped ? `Wczytano dane. Pominięto nieznane wpisy: ${r.skipped}` : 'Wczytano dane'); } catch (e) { store.say(e.message); } }
 </script>
@@ -11,7 +13,8 @@
   <h2>Mapa</h2>
   <label class="switch"><input type="checkbox" checked={store.osm} onchange={(e) => store.setOsm(e.target.checked)} /><span>Miasta, drogi i ulice po przybliżeniu<small>Przeglądarka pobiera je z openfreemap.org</small></span></label>
   <h2>Kopia zapasowa</h2>
-  <div class="pair"><a class="btn" href="/api/export" download>Pobierz kopię</a><button class="btn" onclick={() => input.click()}>Wczytaj kopię</button><input bind:this={input} type="file" accept="application/json,.json" hidden onchange={choose} /></div>
+  <div class="pair"><a class="btn" {...copy}>Pobierz kopię</a><button class="btn" onclick={() => input.click()}>Wczytaj kopię</button><input bind:this={input} type="file" accept="application/json,.json" hidden onchange={choose} /></div>
   {#if file}<div class="warn"><p>Kopia z {file.exported ?? 'nieznanej daty'} zastąpi wszystkie obecne zaznaczenia.</p><div class="pair"><button class="btn danger" onclick={restore}>Zastąp dane</button><button class="btn" onclick={() => (file = null)}>Anuluj</button></div></div>{/if}
+  {#if DEMO}<p class="foot">To jest wersja demo. Zaznaczenia zapisują się tylko w tej przeglądarce.</p>{/if}
   <p class="foot">Mapa: Natural Earth, OpenStreetMap. Flagi: flag-icons.</p>
 </section>

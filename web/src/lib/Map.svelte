@@ -6,6 +6,7 @@
   import { feature } from 'topojson-client';
   import { countries, country, loadMap, region, regions, regionsOf } from './data.js';
   import { DETAIL_FROM, groundLayers, loadDetail, nameLayers } from './detail.js';
+  import { DEMO } from './api.js';
   import { store } from './store.svelte.js';
   import Icon from './Icon.svelte';
 
@@ -230,5 +231,5 @@
   <button class="tool desk" aria-label="Oddal" onclick={() => map?.zoomOut()}><Icon n="minus" /></button>
 </div>
 {#if store.quick}<p class="hint" role="status">Dotknij {level === 'kraje' ? 'kraju' : 'regionu'}, żeby go zaznaczyć lub odznaczyć</p>
-{:else if map && store.route.view === 'mapa' && !Object.keys(store.visits).length}<p class="hint">Dotknij mapy, żeby zaznaczyć pierwsze miejsce</p>{/if}
+{:else if map && store.route.view === 'mapa' && !Object.keys(store.visits).length}<p class="hint">Dotknij mapy, żeby zaznaczyć pierwsze miejsce{#if DEMO}. To demo: zapis tylko w tej przeglądarce{/if}</p>{/if}
 {#if detail && zoom >= DETAIL_FROM}<p class="credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>, <a href="https://www.openmaptiles.org/" target="_blank" rel="noreferrer">OpenMapTiles</a>, <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a></p>{/if}
