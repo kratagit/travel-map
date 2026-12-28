@@ -1,5 +1,7 @@
 # Travel Map
 
+**[Wypróbuj demo](https://travel-map-krata.netlify.app)**. Działa bez serwera, a zaznaczenia zostają w Twojej przeglądarce.
+
 Prywatna mapa odwiedzonych krajów i regionów na własnym serwerze. Działa w przeglądarce, na telefonie i komputerze.
 Mapa świata, czcionki i flagi są w obrazie i działają bez internetu.
 
