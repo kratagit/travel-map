@@ -2,8 +2,8 @@ name: travel-map
 
 services:
   travel-map:
+    image: ghcr.io/kratagit/travel-map:latest
     build: .
-    image: travel-map
     container_name: travel-map
     restart: unless-stopped
     init: true

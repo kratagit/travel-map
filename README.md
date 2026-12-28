@@ -8,9 +8,14 @@ Ten serwis widzi wtedy adres IP i oglądany obszar, ale nie Twoje zaznaczenia. W
 
 ## Uruchomienie
 
+Każda zmiana na `main` buduje na GitHubie gotowy obraz `ghcr.io/kratagit/travel-map:latest`. Na serwerze wystarczy plik `docker-compose.yml`:
+
 ```sh
-docker compose up -d --build
+docker compose pull && docker compose up -d
 ```
+
+To samo polecenie aktualizuje aplikację. Obraz jest prywatny, więc serwer musi być raz zalogowany: `docker login ghcr.io -u kratagit`,
+a jako hasło token GitHub (classic) z uprawnieniem `read:packages`. Bez obrazu zbudujesz ją z kodu: `docker compose up -d --build`.
 
 Otwórz `http://adres-serwera:8080`. Inny port ustawisz zmienną `PORT` w pliku `.env`.
 
