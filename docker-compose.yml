@@ -1,0 +1,24 @@
+name: travel-map
+
+services:
+  travel-map:
+    build: .
+    image: travel-map
+    container_name: travel-map
+    restart: unless-stopped
+    init: true
+    ports:
+      - "${PORT:-8080}:3000"
+    volumes:
+      - data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  data:
+    name: travel-map-data

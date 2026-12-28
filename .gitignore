@@ -1,0 +1,11 @@
+node_modules/
+web/dist/
+web/public/flags/
+tools/data/raw/
+data/
+!tools/data/
+!server/data/
+!web/src/data/
+.env
+*.log
+.claude/

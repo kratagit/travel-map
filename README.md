@@ -1,0 +1,53 @@
+# Travel Map
+
+Prywatna mapa odwiedzonych krajów i regionów na własnym serwerze. Działa w przeglądarce, na telefonie i komputerze.
+Mapa świata, czcionki i flagi są w obrazie i działają bez internetu.
+
+Po przybliżeniu przeglądarka dociąga miasta, drogi i ulice z OpenStreetMap przez [OpenFreeMap](https://openfreemap.org) (za darmo, bez klucza).
+Ten serwis widzi wtedy adres IP i oglądany obszar, ale nie Twoje zaznaczenia. Wyłączysz to w ustawieniach.
+
+## Uruchomienie
+
+```sh
+docker compose up -d --build
+```
+
+Otwórz `http://adres-serwera:8080`. Inny port ustawisz zmienną `PORT` w pliku `.env`.
+
+**Aplikacja nie ma logowania.** Każdy, kto zna adres, widzi mapę i może ją zmieniać. W sieci domowej lub przez VPN
+to zwykle wystarcza. Jeśli wystawiasz ją do internetu, dodaj hasło w reverse proxy (np. `basic_auth` w Caddy).
+
+## Co jest w środku
+
+- **Mapa** w dwóch poziomach: kraje i regiony. Płaska lub jako globus.
+- **Szybkie zaznaczanie**: dotknięcie mapy od razu zmienia status. Każdą zmianę można cofnąć.
+- **Statystyki** z samych zaznaczeń: kraje, regiony, obszar, najdalej wysunięte miejsca.
+
+## Kopia zapasowa
+
+W ustawieniach pobierzesz i wczytasz kopię danych (plik JSON). Całą bazę trzyma wolumen `travel-map-data`:
+
+```sh
+docker compose stop
+docker run --rm -v travel-map-data:/data -v "$PWD":/kopia alpine tar czf /kopia/travel-map.tgz -C /data .
+docker compose start
+```
+
+## Rozwój
+
+Wymaga Node 24.
+
+```sh
+npm install && npm run dev:api          # API na porcie 3000
+cd web && npm install && npm run dev    # interfejs z podglądem na żywo
+npm test                                # testy API
+```
+
+`tools/data` buduje pliki mapy ze źródeł (`npm install && npm run build`). Potrzebne tylko do odświeżenia danych.
+Identyfikatory regionów są zapisane w bazie, więc przy zmianie zasad łączenia nie zmieniaj istniejących.
+
+## Źródła danych
+
+Granice i miasta: [Natural Earth](https://www.naturalearthdata.com) (domena publiczna). Szczegóły w zbliżeniu: © [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL), [OpenMapTiles](https://www.openmaptiles.org/), OpenFreeMap.
+Flagi: [flag-icons](https://github.com/lipis/flag-icons) (MIT). Czcionka: Barlow (OFL).
+Podział na regiony jest własny. Granice sporne są uproszczone i nie wyrażają stanowiska politycznego.

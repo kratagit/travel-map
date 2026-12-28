@@ -1,0 +1,50 @@
+// Szczegóły z OpenStreetMap (kafelki OpenFreeMap, schemat OpenMapTiles), rysowane w kolorach tej mapy.
+const TILEJSON = 'https://tiles.openfreemap.org/planet';
+export const DETAIL_FROM = 5.5;
+
+/** Opis źródła kafelków; pobierany dopiero, gdy ktoś przybliży mapę. */
+export async function loadDetail() {
+  const r = await fetch(TILEJSON); if (!r.ok) throw new Error(`OpenFreeMap: ${r.status}`);
+  const { tiles, minzoom, maxzoom } = await r.json();
+  return { type: 'vector', tiles, minzoom, maxzoom };
+}
+
+// Polska nazwa, jeśli jest; bez dopisków w nawiasie, np. „(województwo wielkopolskie)”.
+const NAME = ['let', 'n', ['coalesce', ['get', 'name:pl'], ['get', 'name:latin'], ['get', 'name'], ''], ['case', ['>', ['index-of', ' (', ['var', 'n']], 0], ['slice', ['var', 'n'], 0, ['index-of', ' (', ['var', 'n']]], ['var', 'n']]];
+const cls = (...v) => ['match', ['get', 'class'], v, true, false];
+const width = (...w) => ['interpolate', ['exponential', 1.5], ['zoom'], ...w];
+
+/** Warstwy pod granicami: woda, zabudowa, drogi. */
+export function groundLayers(p) {
+  const src = (layer) => ({ source: 'osm', 'source-layer': layer });
+  const road = (id, minzoom, classes, color, w) => ({ id, type: 'line', ...src('transportation'), minzoom, filter: cls(...classes), layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': width(...w) } });
+  return [
+    { id: 'osm-town', type: 'fill', ...src('landuse'), minzoom: 8, filter: cls('residential', 'suburb', 'neighbourhood'), paint: { 'fill-color': p.ink, 'fill-opacity': 0.05 } },
+    { id: 'osm-water', type: 'fill', ...src('water'), minzoom: DETAIL_FROM, filter: ['!=', ['get', 'brunnel'], 'tunnel'], paint: { 'fill-color': ['interpolate', ['linear'], ['zoom'], DETAIL_FROM, p.sea, 7.5, p.water] } },
+    { id: 'osm-river', type: 'line', ...src('waterway'), minzoom: 7, filter: ['!=', ['get', 'brunnel'], 'tunnel'], layout: { 'line-cap': 'round' }, paint: { 'line-color': p.river, 'line-width': width(7, 0.6, 12, 1.6, 16, 4) } },
+    { id: 'osm-building', type: 'fill', ...src('building'), minzoom: 14, paint: { 'fill-color': p.ink, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14, 0, 15, 0.09] } },
+    { id: 'osm-rail', type: 'line', ...src('transportation'), minzoom: 10, filter: cls('rail'), paint: { 'line-color': p.road, 'line-width': width(10, 0.5, 16, 1.6), 'line-dasharray': [4, 2] } },
+    road('osm-path', 14, ['path', 'track'], p.road, [14, 0.6, 16, 1.4]),
+    road('osm-street', 12, ['minor', 'service'], p.road, [12, 0.4, 14, 1.8, 16, 7]),
+    road('osm-local', 9.5, ['secondary', 'tertiary'], p.road, [9.5, 0.5, 12, 1.6, 16, 11]),
+    road('osm-main', 7.5, ['primary'], p.main, [7.5, 0.5, 12, 2.2, 16, 13]),
+    road('osm-fast', DETAIL_FROM, ['motorway', 'trunk'], p.main, [5.5, 0.5, 9, 1.5, 12, 3, 16, 15]),
+    { id: 'osm-border', type: 'line', ...src('boundary'), minzoom: 8, filter: ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]], layout: { 'line-join': 'round' }, paint: { 'line-color': p.border, 'line-width': width(8, 1.3, 14, 2.6), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 8, 0, 9, 1] } }
+  ];
+}
+
+/** Nazwy: miasta, miasteczka, wsie, dzielnice i ulice. */
+export function nameLayers(p) {
+  const paint = { 'text-color': p.ink, 'text-halo-color': p.halo, 'text-halo-width': 1.4 };
+  const place = (id, minzoom, classes, size, font = 'Barlow Medium', extra = {}) => ({
+    id, type: 'symbol', source: 'osm', 'source-layer': 'place', minzoom, filter: cls(...classes),
+    layout: { 'text-font': [font], 'text-field': NAME, 'text-size': ['interpolate', ['linear'], ['zoom'], ...size], 'text-max-width': 8, 'text-padding': 4, 'symbol-sort-key': ['coalesce', ['get', 'rank'], 99] }, paint: { ...paint, ...extra }
+  });
+  return [
+    { id: 'osm-street-name', type: 'symbol', source: 'osm', 'source-layer': 'transportation_name', minzoom: 13, filter: cls('primary', 'secondary', 'tertiary', 'minor', 'trunk'), layout: { 'text-font': ['Barlow Medium'], 'text-field': NAME, 'text-size': 11.5, 'symbol-placement': 'line' }, paint: { ...paint, 'text-color': p.soft } },
+    place('osm-part', 12, ['suburb', 'quarter', 'neighbourhood', 'hamlet', 'isolated_dwelling'], [12, 11, 16, 13], 'Barlow Medium', { 'text-color': p.soft }),
+    place('osm-village', 8, ['village'], [8, 10.5, 12, 13, 16, 16]),
+    place('osm-small', DETAIL_FROM, ['town'], [6, 11, 10, 14, 16, 20]),
+    place('osm-city', DETAIL_FROM, ['city'], [6, 12.5, 10, 18, 16, 26], 'Barlow Semibold')
+  ];
+}
