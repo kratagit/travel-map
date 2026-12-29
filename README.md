@@ -35,7 +35,7 @@ docker compose pull && docker compose up -d
 To samo polecenie aktualizuje aplikację. Obraz jest prywatny, więc serwer musi być raz zalogowany: `docker login ghcr.io -u kratagit`,
 a jako hasło token GitHub (classic) z uprawnieniem `read:packages`. Bez obrazu zbudujesz ją z kodu: `docker compose up -d --build`.
 
-Otwórz `http://adres-serwera:8420`. Inny port ustawisz zmienną `PORT` w pliku `.env`.
+Otwórz `http://adres-serwera:8420`. Inny port wpiszesz w `docker-compose.yml`, w linijce `8420:3000` po lewej stronie dwukropka.
 
 **Aplikacja nie ma logowania.** Każdy, kto zna adres, widzi mapę i może ją zmieniać. W sieci domowej lub przez VPN
 to zwykle wystarcza. Jeśli wystawiasz ją do internetu, dodaj hasło w reverse proxy (np. `basic_auth` w Caddy).
