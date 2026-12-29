@@ -1,10 +1,13 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
+import { settle } from './owner.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const dataDir = process.env.DATA_DIR || path.join(root, 'data');
+settle(dataDir);
 const app = createApp({
-  dbFile: path.join(process.env.DATA_DIR || path.join(root, 'data'), 'travel-map.db'),
+  dbFile: path.join(dataDir, 'travel-map.db'),
   webDir: process.env.WEB_DIR || path.join(root, 'web/dist'),
   logger: { level: process.env.LOG_LEVEL || 'warn' }
 });

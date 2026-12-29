@@ -54,13 +54,8 @@ to zwykle wystarcza. Jeśli wystawiasz ją do internetu, dodaj hasło w reverse 
 
 ## Kopia zapasowa
 
-W ustawieniach pobierzesz i wczytasz kopię danych (plik JSON). Całą bazę trzyma wolumen `travel-map-data`:
-
-```sh
-docker compose stop
-docker run --rm -v travel-map-data:/data -v "$PWD":/kopia alpine tar czf /kopia/travel-map.tgz -C /data .
-docker compose start
-```
+W ustawieniach pobierzesz i wczytasz kopię danych (plik JSON). Cała baza to jeden plik `data/travel-map.db`
+w folderze obok `docker-compose.yml`. Folder powstaje sam przy pierwszym uruchomieniu, a do kopii wystarczy go skopiować.
 
 ## Rozwój
 

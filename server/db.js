@@ -6,8 +6,9 @@ export function openDb(file) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
   db.exec(`
-    PRAGMA journal_mode = WAL;
-    PRAGMA synchronous = NORMAL;
+    -- Cała baza w jednym pliku: łatwo ją skopiować i działa na każdym dysku, także w folderze podłączonym z Windows.
+    PRAGMA journal_mode = DELETE;
+    PRAGMA synchronous = FULL;
     PRAGMA busy_timeout = 3000;
 
     CREATE TABLE IF NOT EXISTS visits (
