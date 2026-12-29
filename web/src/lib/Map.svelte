@@ -4,13 +4,14 @@
   import 'maplibre-gl/dist/maplibre-gl.css';
   import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
   import { feature, mesh } from 'topojson-client';
-  import { countries, country, loadMap, region, regions, regionsOf } from './data.js';
-  import { DETAIL_FROM, ROADS_FROM, groundLayers, loadDetail, nameLayers } from './detail.js';
+  import { countries, country, loadMap, norm, region, regions, regionsOf } from './data.js';
+  import { DETAIL_FROM, ROADS_FROM, groundLayers, loadDetail, nameLayers, twoNames } from './detail.js';
   import { DEMO } from './api.js';
-  import { PAL } from './palette.js';
+  import { PAL, veil } from './palette.js';
   import { store } from './store.svelte.js';
   import Icon from './Icon.svelte';
   import Menu from './Menu.svelte';
+  import Name from './Name.svelte';
 
   setWorkerUrl(workerUrl);
   // Kraje, regiony i punkty przetwarzają się równolegle; domyślnie robi to jeden wątek.
@@ -31,7 +32,8 @@
   // Do tego przybliżenia obszar jest mniejszy niż ok. 10 px, więc zastępuje go kółko.
   const zmax = (km) => Math.log2(780 / Math.sqrt(Math.max(km, 0.5)));
   const steps = (on, off = 0) => { const at = (z) => ['case', ['all', ['<', z, ['get', 'zmax']], ['>=', z, ['get', 'zmin']]], on, off]; const e = ['step', ['zoom'], at(0)]; for (let z = 0.5; z <= 9; z += 0.5) e.push(z, at(z)); return e; };
-  const FADE = ['interpolate', ['linear'], ['zoom'], 4.4, 1, 5, 0];
+  // Nazwy krajów znikają, zanim pojawią się nazwy regionów, bo dwuwierszowe napisy nakładałyby się na siebie.
+  const FADE = ['interpolate', ['linear'], ['zoom'], 3.8, 1, 4.3, 0];
   const LINE = ['==', ['geometry-type'], 'LineString'], AREA = ['==', ['geometry-type'], 'Polygon'];
   const S = ['coalesce', ['feature-state', 's'], 0];
   const hatch = (p) => {
@@ -49,7 +51,9 @@
     const lined = { 'fill-pattern': 'hatch', 'fill-antialias': false, 'fill-opacity': fade(roads, 0.75, roads + 1.5, 0.3) }, none = ['in', ['get', 'id'], ['literal', []]];
     const dot = { 'circle-color': ['match', S, 1, p.visited, 2, p.want, p.land], 'circle-stroke-color': ['match', S, 1, p.visited, 2, p.want, p.border], 'circle-stroke-width': 1.2,
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 2, 3, 3.2, 6, 5], 'circle-opacity': steps(1), 'circle-stroke-opacity': steps(1) };
-    const swap = (a, b) => { const e = ['match', S, 1, a, b]; return detail ? ['step', ['zoom'], e, roads + 0.3, b] : e; };
+    // Kolor napisu bierze status z danych, a nie ze stanu: przy zmianie stanu mapa gubi osobny kolor drugiego wiersza.
+    const L = ['get', 's'], tag = (on) => twoNames(['get', 'n'], ['coalesce', ['get', 'u'], ''], on ? ['match', L, 1, veil(p.onvisited), veil(p.ink)] : veil(p.ink));
+    const swap = (a, b) => { const e = ['match', L, 1, a, b]; return detail ? ['step', ['zoom'], e, roads + 0.3, b] : e; };
     const states = level === 'kraje', far = detail ? roads + 1 : 24;
     const text = { 'text-color': swap(p.onvisited, p.ink), 'text-halo-color': swap(p.visited, p.halo), 'text-halo-width': 1.3 }, plain = { 'text-color': p.ink, 'text-halo-color': p.halo, 'text-halo-width': 1.3 };
     const font = { 'text-font': ['Barlow Medium'], 'text-max-width': 7, 'text-padding': 3 };
@@ -69,10 +73,10 @@
       { id: 'c-dot', type: 'circle', source: 'cpoints', filter: ['has', 'zmax'], paint: dot },
       { id: 'r-dot', type: 'circle', source: 'rpoints', filter: ['has', 'zmax'], paint: dot },
       { id: 'city-dot', type: 'circle', source: 'cities', minzoom: 4.6, maxzoom: detail ? Math.max(4.6, DETAIL_FROM + 0.5 + shift) : 24, filter: ['<=', ['get', 'k'], ['step', ['zoom'], 2, 5, 4, 6, 6, 7, 7]], paint: { 'circle-radius': 2, 'circle-color': p.ink, 'circle-stroke-color': p.halo, 'circle-stroke-width': 1 } },
-      { id: 'city', type: 'symbol', source: 'cities', minzoom: 4.6, maxzoom: detail ? Math.max(4.6, DETAIL_FROM + 0.5 + shift) : 24, filter: ['<=', ['get', 'k'], ['step', ['zoom'], 2, 5, 4, 6, 6, 7, 7]], layout: { ...font, 'text-field': ['get', 'n'], 'text-size': 11, 'text-variable-anchor': ['left', 'right', 'top'], 'text-radial-offset': 0.5, 'text-justify': 'auto', 'symbol-sort-key': ['get', 'k'] }, paint: plain },
+      { id: 'city', type: 'symbol', source: 'cities', minzoom: 4.6, maxzoom: detail ? Math.max(4.6, DETAIL_FROM + 0.5 + shift) : 24, filter: ['<=', ['get', 'k'], ['step', ['zoom'], 2, 5, 4, 6, 6, 7, 7]], layout: { ...font, 'text-field': tag(false), 'text-size': 11, 'text-variable-anchor': ['left', 'right', 'top'], 'text-radial-offset': 0.5, 'text-justify': 'auto', 'symbol-sort-key': ['get', 'k'] }, paint: plain },
       // Napisy, które i tak są już przezroczyste, nie zajmują miejsca ani czasu.
-      { id: 'r-label', type: 'symbol', source: 'rpoints', filter: ['has', 'n'], minzoom: 4, maxzoom: far, layout: { ...font, 'text-field': ['get', 'n'], 'text-size': ['interpolate', ['linear'], ['zoom'], 4, 11, 8, 14], 'symbol-sort-key': ['get', 'k'] }, paint: { ...text, 'text-opacity': fade(roads, 1, roads + 1, 0) } },
-      { id: 'c-label', type: 'symbol', source: 'cpoints', minzoom: 1.6, maxzoom: states ? 24 : 5, layout: { ...font, 'text-font': ['Barlow Semibold'], 'text-field': ['get', 'n'], 'text-size': ['interpolate', ['linear'], ['zoom'], 2, 11, 6, 17], 'symbol-sort-key': ['get', 'k'] }, paint: states ? { 'text-opacity': 1, 'text-color': ['match', S, 1, p.onvisited, p.ink], 'text-halo-color': ['match', S, 1, p.visited, p.halo], 'text-halo-width': 1.3 } : { ...plain, 'text-opacity': FADE } }
+      { id: 'r-label', type: 'symbol', source: 'rpoints', filter: ['has', 'n'], minzoom: 4.2, maxzoom: far, layout: { ...font, 'text-field': tag(true), 'text-size': ['interpolate', ['linear'], ['zoom'], 4, 11, 8, 14], 'symbol-sort-key': ['get', 'k'] }, paint: { ...text, 'text-opacity': fade(roads, 1, roads + 1, 0) } },
+      { id: 'c-label', type: 'symbol', source: 'cpoints', minzoom: 1.6, maxzoom: states ? 24 : 4.3, layout: { ...font, 'text-font': ['Barlow Semibold'], 'text-field': tag(states), 'text-size': ['interpolate', ['linear'], ['zoom'], 2, 11, 6, 17], 'symbol-sort-key': ['get', 'k'] }, paint: states ? { 'text-opacity': 1, 'text-color': ['match', L, 1, p.onvisited, p.ink], 'text-halo-color': ['match', L, 1, p.visited, p.halo], 'text-halo-width': 1.3 } : { ...plain, 'text-opacity': FADE } }
     ];
   }
 
@@ -147,14 +151,31 @@
     const id = hit(e.point);
     map.getCanvas().style.cursor = id ? 'pointer' : '';
     hover(id, level === 'kraje' ? 'countries' : 'regions');
-    if (id && map.getZoom() < 9) { const r = region.get(id), c = country.get(r && level === 'regiony' ? r.c : id); tip = { x: e.point.x, y: e.point.y, a: level === 'kraje' ? c.name : r.name, b: level === 'regiony' && r.name !== c.name ? c.name : '' }; }
+    if (id && map.getZoom() < 9) { const r = region.get(id), c = country.get(r && level === 'regiony' ? r.c : id); tip = { x: e.point.x, y: e.point.y, a: level === 'kraje' ? c : r, b: level === 'regiony' && r.name !== c.name ? c.name : '' }; }
     else tip = null;
+  }
+
+  /**
+   * Rysuje zawczasu znaki ze wszystkich nazw, po kilka naraz, gdy mapa nic nie robi. Inaczej setki znaków z wielu
+   * alfabetów powstawałyby naraz w trakcie pierwszego przybliżenia. To wewnętrzna część MapLibre: gdy jej zabraknie, mapa działa dalej.
+   */
+  function warm(m, stopped) {
+    const make = m.style?.glyphManager; if (!make?.getGlyphs || !globalThis.Intl?.Segmenter) return;
+    const cut = new Intl.Segmenter(), signs = (list) => [...new Set(list.flatMap((x) => [x.title, x.pl]).flatMap((t) => [...cut.segment(t)].map((s) => s.segment)))];
+    const todo = [['Barlow Semibold', countries], ['Barlow Medium', regions]].flatMap(([stack, list]) => signs(list).map((id) => [stack, id]));
+    const idle = globalThis.requestIdleCallback ?? ((f) => setTimeout(f, 50));
+    const step = () => {
+      if (stopped() || !todo.length) return; if (m.isMoving()) return void setTimeout(step, 250);
+      const now = {}; for (const [stack, id] of todo.splice(0, 12)) (now[stack] ??= { default: [] }).default.push(id);
+      make.getGlyphs(now).then(() => idle(step), () => {});
+    };
+    idle(step);
   }
 
   onMount(() => {
     let dead = false;
     (async () => {
-      const abc = 'aąćęłńóśźżéöüčřšğışðþŻŁĆ';
+      const abc = 'aąćęłńóśźżéöüčřšğışðþŻŁĆảồ';
       const [[world, lakes, cities]] = await Promise.all([loadMap(), ...['Medium', 'Semibold'].map((w) => document.fonts.load(`${w === 'Medium' ? 500 : 600} 48px "Barlow ${w}"`, abc).catch(() => {}))]);
       if (dead) return;
       const geo = (data, x = {}) => ({ type: 'geojson', data, ...x }), poly = { promoteId: 'id', maxzoom: 9, tolerance: 0.3, buffer: 32 };
@@ -171,16 +192,16 @@
             countries: areas('countries'), regions: areas('regions', (a, b) => a !== b && region.get(a.properties.id).c === region.get(b.properties.id).c),
             osm: { type: 'vector', tiles: ['about:blank'], minzoom: 0, maxzoom: 14 },
             lakes: geo(feature(lakes, Object.values(lakes.objects)[0])),
-            cpoints: geo(pts(countries.map((c) => [c.p, { id: c.id, n: c.name, k: -c.km, ...(small.has(c.id) && { zmax: zmax(c.km), zmin: 0 }) }])), { promoteId: 'id' }),
-            rpoints: geo(pts(regions.map((r) => [r.p, { id: r.id, k: -r.km, ...(regionsOf.get(r.c).length > 1 && { n: r.name.replace(/ \(.*\)$/, '') }), ...((small.has(r.c) || r.km < 500) && { zmax: zmax(r.km), zmin: small.has(r.c) ? 0 : 3.5 }) }])), { promoteId: 'id' }),
-            cities: geo(pts(cities.map(([n, x, y, k, cap]) => [[x, y], { n, k: cap ? Math.min(k, 3) : k }])))
+            cpoints: geo(pts(countries.map((c) => [c.p, { id: c.id, n: c.title, u: c.pl, s: 0, k: -c.km, ...(small.has(c.id) && { zmax: zmax(c.km), zmin: 0 }) }])), { promoteId: 'id' }),
+            rpoints: geo(pts(regions.map((r) => [r.p, { id: r.id, k: -r.km, s: 0, ...(regionsOf.get(r.c).length > 1 && { n: r.title, u: r.pl }), ...((small.has(r.c) || r.km < 500) && { zmax: zmax(r.km), zmin: small.has(r.c) ? 0 : 3.5 }) }])), { promoteId: 'id' }),
+            cities: geo(pts(cities.map(([pl, x, y, k, cap, o]) => [[x, y], { n: o ?? pl, u: o && norm(o) !== norm(pl) ? pl : '', k: cap ? Math.min(k, 3) : k }])))
           },
           layers: style(P)
         }
       });
       m.touchZoomRotate.disableRotation(); m.keyboard.disableRotation();
       m.on('error', (e) => console.error(e.error));
-      m.once('style.load', () => { if (dead) return; m.addImage('hatch', hatch(P), { pixelRatio: 2 }); map = m; home(false); m.on('zoom', gauge); if (!store.camera && store.route.view === 'kraj') { const f = region.get(store.focus); if (f) store.showRegion(f.id); else if (country.has(store.route.id)) store.camera = { box: country.get(store.route.id).b }; } if (HOVER) { m.on('mousemove', move); m.on('mouseout', () => { tip = null; hover(null); }); m.on('movestart', () => { tip = null; hover(null); }); } m.on('click', click); m.on('contextmenu', open); touch(m); });
+      m.once('style.load', () => { if (dead) return; m.addImage('hatch', hatch(P), { pixelRatio: 2 }); map = m; home(false); m.on('zoom', gauge); if (!store.camera && store.route.view === 'kraj') { const f = region.get(store.focus); if (f) store.showRegion(f.id); else if (country.has(store.route.id)) store.camera = { box: country.get(store.route.id).b }; } if (HOVER) { m.on('mousemove', move); m.on('mouseout', () => { tip = null; hover(null); }); m.on('movestart', () => { tip = null; hover(null); }); } m.on('click', click); m.on('contextmenu', open); touch(m); m.once('idle', () => warm(m, () => dead)); });
     })().catch((e) => { console.error(e); problem = /webgl/i.test(e?.message ?? '') ? 'Ta przeglądarka nie obsługuje WebGL, więc mapa się nie wyświetli. Lista krajów i regionów działa normalnie.' : 'Nie udało się wczytać mapy. Odśwież stronę.'; });
     return () => { dead = true; map?.remove(); };
   });
@@ -207,7 +228,7 @@
   $effect(() => {
     if (!map) return;
     for (const l of style(PAL[store.dark ? 'dark' : 'light'])) {
-      map.setLayoutProperty(l.id, 'visibility', l.layout.visibility); map.setLayerZoomRange(l.id, l.minzoom ?? 0, l.maxzoom ?? 24);
+      for (const k of ['visibility', 'text-field']) if (l.layout[k] !== undefined) map.setLayoutProperty(l.id, k, l.layout[k]); map.setLayerZoomRange(l.id, l.minzoom ?? 0, l.maxzoom ?? 24);
       for (const [k, v] of Object.entries(l.paint ?? {})) if (k !== 'fill-pattern') map.setPaintProperty(l.id, k, v);
     }
   });
@@ -216,7 +237,8 @@
   const drawn = { countries: new Map(), regions: new Map() }, hatched = { 'c-hatch': '', 'r-hatch': '' };
   /** Kreski „w planach” tylko na wskazanych obszarach, zamiast niewidocznych na całym świecie. */
   const stripe = (layer, ids) => { const k = ids.join(); if (hatched[layer] === k) return; hatched[layer] = k; map.setFilter(layer, ['in', ['get', 'id'], ['literal', ids]]); };
-  const mark = (src, points, id, s) => { if ((drawn[src].get(id) ?? 0) === s) return; drawn[src].set(id, s); map.setFeatureState({ source: src, id }, { s }); map.setFeatureState({ source: points, id }, { s }); };
+  const fresh = { cpoints: [], rpoints: [] };
+  const mark = (src, points, id, s) => { if ((drawn[src].get(id) ?? 0) === s) return; drawn[src].set(id, s); map.setFeatureState({ source: src, id }, { s }); map.setFeatureState({ source: points, id }, { s }); fresh[points].push({ id, addOrUpdateProperties: [{ key: 's', value: s }] }); };
   $effect(() => {
     if (!map) return;
     const V = store.visits, by = store.status, wc = [], wr = [];
@@ -225,6 +247,7 @@
       for (const r of regionsOf.get(c.id)) { const v = V[r.id]?.s, n = v === 'visited' ? 1 : v === 'want' ? 2 : s === 'visited' ? 3 : V[c.id]?.s === 'want' ? 2 : 0; mark('regions', 'rpoints', r.id, n); if (n === 2) wr.push(r.id); }
     }
     stripe('c-hatch', wc); stripe('r-hatch', wr);
+    for (const k of ['cpoints', 'rpoints']) if (fresh[k].length) map.getSource(k).updateData({ update: fresh[k].splice(0) });
   });
 
   let pin = $state();
@@ -253,7 +276,7 @@
 {#if problem}<p class="mapmsg">{problem}</p>{/if}
 <span class="pin" bind:this={pin} hidden><Icon n="home" /></span>
 {#if menu}{#key menu}<Menu {...menu} close={shut} />{/key}{/if}
-{#if tip}<div class="tip" style:transform="translate({Math.min(tip.x + 14, el.clientWidth - 230)}px, {tip.y + 16}px)"><b>{tip.a}</b>{#if tip.b}<span>{tip.b}</span>{/if}</div>{/if}
+{#if tip}<div class="tip" style:transform="translate({Math.min(tip.x + 14, el.clientWidth - 230)}px, {tip.y + 16}px)"><b><Name of={tip.a} /></b>{#if tip.b}<span>{tip.b}</span>{/if}</div>{/if}
 
 <div class="tools">
   <div class="seg" role="group" aria-label="Poziom mapy">

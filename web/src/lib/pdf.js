@@ -2,8 +2,10 @@
    a w pliku zostają prawdziwe linie i tekst, ostre przy każdym powiększeniu. */
 import medium from '@fontsource/barlow/files/barlow-latin-500-normal.woff?url';
 import mediumExt from '@fontsource/barlow/files/barlow-latin-ext-500-normal.woff?url';
+import mediumViet from '@fontsource/barlow/files/barlow-vietnamese-500-normal.woff?url';
 import semibold from '@fontsource/barlow/files/barlow-latin-600-normal.woff?url';
 import semiboldExt from '@fontsource/barlow/files/barlow-latin-ext-600-normal.woff?url';
+import semiboldViet from '@fontsource/barlow/files/barlow-vietnamese-600-normal.woff?url';
 
 const pipe = async (b, t) => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(t)).arrayBuffer());
 const latin = (s) => { const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; };
@@ -46,7 +48,7 @@ async function readFont(url) {
 }
 
 let fonts;
-const loadFonts = () => (fonts ??= Promise.all([medium, mediumExt, semibold, semiboldExt].map(readFont)).catch((e) => { fonts = null; throw e; }));
+const loadFonts = () => (fonts ??= Promise.all([medium, mediumExt, mediumViet, semibold, semiboldExt, semiboldViet].map(readFont)).catch((e) => { fonts = null; throw e; }));
 
 class Page {
   fillStyle = '#000000'; strokeStyle = '#000000'; lineWidth = 1; font = '500 10px Barlow'; textAlign = 'left';
@@ -68,11 +70,11 @@ class Page {
   stroke() { this.#paint(`${rgb(this.strokeStyle)} RG ${num(this.lineWidth)} w`, 'S'); }
   clip() { this.#paint('', 'W n'); }
 
-  /** Dzieli tekst na odcinki, bo polskie znaki są w osobnym pliku czcionki. */
+  /** Dzieli tekst na odcinki, bo polskie i wietnamskie znaki są w osobnych plikach czcionki. */
   #runs(text) {
-    const [, weight, size] = /^(\d+) ([\d.]+)px/.exec(this.font), at = weight === '600' ? 2 : 0, runs = []; let wide = 0;
+    const [, weight, size] = /^(\d+) ([\d.]+)px/.exec(this.font), at = weight === '600' ? 3 : 0, runs = []; let wide = 0;
     for (const ch of text) {
-      const c = ch.codePointAt(0), i = this.doc.fonts[at].glyph.has(c) ? at : this.doc.fonts[at + 1].glyph.has(c) ? at + 1 : -1; if (i < 0) continue;
+      const c = ch.codePointAt(0), i = [at, at + 1, at + 2].find((n) => this.doc.fonts[n].glyph.has(c)); if (i === undefined) continue;
       const f = this.doc.fonts[i], g = f.glyph.get(c); f.used.set(g, c); wide += (f.width(g) * size) / 1000;
       if (runs.at(-1)?.i === i) runs.at(-1).s += hex4(g); else runs.push({ i, s: hex4(g) });
     }
@@ -108,7 +110,7 @@ export async function makePdf(title, pages) {
   const names = [];
   for (const [i, f] of doc.fonts.entries()) {
     if (!f.used.size) continue;
-    const name = `Barlow-${i < 2 ? 'Medium' : 'SemiBold'}${i % 2 ? 'Ext' : ''}`, used = [...f.used].sort((a, b) => a[0] - b[0]), map = [];
+    const name = `Barlow-${i < 3 ? 'Medium' : 'SemiBold'}${['', 'Ext', 'Viet'][i % 3]}`, used = [...f.used].sort((a, b) => a[0] - b[0]), map = [];
     for (let j = 0; j < used.length; j += 100) { const part = used.slice(j, j + 100); map.push(`${part.length} beginbfchar`, ...part.map(([g, c]) => `<${hex4(g)}> <${hex4(c)}>`), 'endbfchar'); }
     const file = add(await stream(f.file, `/Length1 ${f.file.length}`));
     const about = add(`<< /Type /FontDescriptor /FontName /${name} /Flags 4 /FontBBox [${f.box.join(' ')}] /ItalicAngle 0 /Ascent ${f.ascent} /Descent ${f.descent} /CapHeight 700 /StemV 90 /FontFile2 ${file} 0 R >>`);

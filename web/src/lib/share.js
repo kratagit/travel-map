@@ -58,7 +58,7 @@ function core(shape, p) {
   return { points, box };
 }
 
-const few = (names) => (names.length > 4 ? `${names.slice(0, 3).join(', ')} i inne` : names.join(', ')), plainName = (r) => r.name.replace(/ \(.*\)$/, '');
+const few = (names) => (names.length > 4 ? `${names.slice(0, 3).join(', ')} i inne` : names.join(', ')), plainName = (r) => r.say;
 
 /** Co jest odwiedzone przy danym podziale. Kraj bez wskazanych regionów liczy się w całości, tak jak w statystykach. */
 function places(visits, level) {
@@ -255,7 +255,7 @@ function drawPage(g, A, page, opt) {
   if (page.list) { g.textAlign = 'left'; g.fillStyle = pal.ink; font(g, LIST); page.list.rows.forEach((t, i) => g.fillText(t, EDGE, page.list.y + ROW * i + LIST)); }
 }
 
-const loadFonts = () => Promise.all(['500', '600'].map((w) => document.fonts.load(`${w} 20px Barlow`, 'Łódź Aż')));
+const loadFonts = () => Promise.all(['500', '600'].map((w) => document.fonts.load(`${w} 20px Barlow`, 'Łódź Aż ảồ')));
 const options = ({ visits, level, dark }) => ({ visits, level, pal: PAL[dark ? 'dark' : 'light'] });
 
 /** Rysuje stronę na płótnie o podanej szerokości w pikselach. */

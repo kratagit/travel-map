@@ -3,6 +3,7 @@
   import { country, region } from './data.js';
   import { store } from './store.svelte.js';
   import Icon from './Icon.svelte';
+  import Name from './Name.svelte';
   /** x, y: miejsce kliknięcia; id: kraj (whole) albo region. */
   let { x, y, id, whole, close } = $props();
   const place = $derived(whole ? country.get(id) : region.get(id)), land = $derived(country.get(whole ? id : region.get(id).c));
@@ -22,7 +23,7 @@
   };
 </script>
 <svelte:window bind:innerWidth={W} bind:innerHeight={H} onpointerdown={(e) => { if (!el.contains(e.target)) close(); }} onblur={() => close()} />
-<div class="menu" role="menu" tabindex="-1" aria-label={place.name} bind:this={el} bind:offsetWidth={w} bind:offsetHeight={h} style:left="{left}px" style:top="{top}px" onkeydown={key} oncontextmenu={(e) => e.preventDefault()}>
-  <p><b>{place.name}</b>{#if land.name !== place.name}<small>{land.name}</small>{/if}</p>
+<div class="menu" role="menu" tabindex="-1" aria-label={place.say} bind:this={el} bind:offsetWidth={w} bind:offsetHeight={h} style:left="{left}px" style:top="{top}px" onkeydown={key} oncontextmenu={(e) => e.preventDefault()}>
+  <p><b><Name of={place} /></b>{#if land.name !== place.name}<small>{land.name}</small>{/if}</p>
   {#each items as [icon, text, run] (text)}<button role="menuitem" onclick={() => { run(); close(); /* po zamknięciu menu nie wie już, czego dotyczyło */ }}><Icon n={icon} />{text}</button>{/each}
 </div>

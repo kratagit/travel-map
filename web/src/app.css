@@ -4,11 +4,16 @@
 @font-face { font-family: 'Barlow'; font-weight: 500; font-display: swap; src: url('@fontsource/barlow/files/barlow-latin-500-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
 @font-face { font-family: 'Barlow'; font-weight: 600; font-display: swap; src: url('@fontsource/barlow/files/barlow-latin-ext-600-normal.woff2') format('woff2'); unicode-range: U+0100-02FF, U+1E00-1EFF, U+2C60-2C7F, U+A720-A7FF; }
 @font-face { font-family: 'Barlow'; font-weight: 600; font-display: swap; src: url('@fontsource/barlow/files/barlow-latin-600-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: 'Barlow'; font-weight: 400; font-display: swap; src: url('@fontsource/barlow/files/barlow-vietnamese-400-normal.woff2') format('woff2'); unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+1EA0-1EF9; }
+@font-face { font-family: 'Barlow'; font-weight: 500; font-display: swap; src: url('@fontsource/barlow/files/barlow-vietnamese-500-normal.woff2') format('woff2'); unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+1EA0-1EF9; }
+@font-face { font-family: 'Barlow'; font-weight: 600; font-display: swap; src: url('@fontsource/barlow/files/barlow-vietnamese-600-normal.woff2') format('woff2'); unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+1EA0-1EF9; }
 /* Te same pliki pod nazwami, których mapa używa w etykietach. */
 @font-face { font-family: 'Barlow Medium'; font-weight: 500; src: url('@fontsource/barlow/files/barlow-latin-ext-500-normal.woff2') format('woff2'); unicode-range: U+0100-02FF, U+1E00-1EFF; }
 @font-face { font-family: 'Barlow Medium'; font-weight: 500; src: url('@fontsource/barlow/files/barlow-latin-500-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
 @font-face { font-family: 'Barlow Semibold'; font-weight: 600; src: url('@fontsource/barlow/files/barlow-latin-ext-600-normal.woff2') format('woff2'); unicode-range: U+0100-02FF, U+1E00-1EFF; }
 @font-face { font-family: 'Barlow Semibold'; font-weight: 600; src: url('@fontsource/barlow/files/barlow-latin-600-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
+@font-face { font-family: 'Barlow Medium'; font-weight: 500; src: url('@fontsource/barlow/files/barlow-vietnamese-500-normal.woff2') format('woff2'); unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+1EA0-1EF9; }
+@font-face { font-family: 'Barlow Semibold'; font-weight: 600; src: url('@fontsource/barlow/files/barlow-vietnamese-600-normal.woff2') format('woff2'); unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+1EA0-1EF9; }
 
 :root {
   color-scheme: light;
@@ -37,6 +42,10 @@ h1 { font-size: 22px; font-weight: 600; line-height: 1.2; text-wrap: balance; }
 h2 { font-size: 15px; font-weight: 600; margin: 26px 0 6px; display: flex; gap: 8px; align-items: baseline; }
 h2 > .link { margin-left: auto; font-weight: 400; }
 small { font-size: 13px; color: var(--soft); }
+/* Polska nazwa pod oryginalną. */
+.pl { display: block; font-size: 13px; font-weight: 400; line-height: 1.25; color: var(--soft); }
+.tip .pl { color: inherit; opacity: .75; }
+.found .pl { display: inline; margin-left: 6px; }
 input:not([type='checkbox']) { width: 100%; border: 1px solid var(--line); background: var(--paper); border-radius: 8px; padding: 9px 11px; min-height: 42px; }
 ::placeholder { color: var(--soft); opacity: 1; }
 label { display: block; font-size: 13px; color: var(--soft); }

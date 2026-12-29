@@ -11,7 +11,7 @@
   /** Zaznaczone regiony; kraj bez wskazanych regionów liczy się w całości. */
   const spots = $derived(been.flatMap((c) => {
     const all = regionsOf.get(c.id), rs = all.filter((r) => store.visits[r.id]?.s === 'visited');
-    return rs.length ? rs.map((r) => ({ id: r.id, name: all.length > 1 ? r.name : c.name, c, p: r.p, km: r.km, part: all.length > 1 })) : [{ id: c.id, name: c.name, c, p: c.p, km: c.km }];
+    return rs.length ? rs.map((r) => ({ id: r.id, name: all.length > 1 ? r.say : c.name, c, p: r.p, km: r.km, part: all.length > 1 })) : [{ id: c.id, name: c.name, c, p: c.p, km: c.km }];
   }));
   const parts = $derived(spots.filter((s) => s.part).length), area = $derived(spots.reduce((n, s) => n + s.km, 0));
 

@@ -3,6 +3,7 @@
 .claude
 data
 tools
+docs
 web/dist
 web/dist-demo
 web/public/flags

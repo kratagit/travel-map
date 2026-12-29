@@ -8,6 +8,7 @@ import mapshaper from 'mapshaper';
 import { geoDistance } from 'd3-geo';
 import { feature } from 'topojson-client';
 import { label } from './label.mjs';
+import { CITIES, NAMES, SAME, labels, langOf, short, town } from './local.mjs';
 import * as R from './regions.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -97,6 +98,30 @@ for (const g of Object.values(seen)) if (g.length > 1) console.warn('  powtórzo
 for (const id of Object.keys(R.REGION_NAMES)) if (!regions.has(id)) console.warn('  nieznany region w REGION_NAMES:', id);
 step(`${regions.size} regionów, ${countries.size} krajów i terytoriów, ONZ: ${un}`);
 
+/* ---------- 3a. Oryginalne nazwy (pole `o`, tylko gdy różnią się od polskich) ---------- */
+const places = read('ne_10m_populated_places.geojson').features.filter((f) => f.properties.SCALERANK <= 7);
+const qid = new Map(a0.map((p) => [p.ADM0_A3, p.WIKIDATAID]));
+const cityLang = (p) => langOf(p.ADM0_A3, slug(p.ADM1NAME ?? ''));
+const words = await labels([
+  ...[...countries.keys()].map((c) => [qid.get(c), langOf(c)]), ...kept.map((k) => [k.f.properties.wikidataid, langOf(k.c, k.rid.slice(4))]), ...places.map((f) => [f.properties.WIKIDATAID, cityLang(f.properties)])
+].flatMap(([q, l]) => (l === 'zh-hant' ? [[q, l], [q, 'zh']] : [[q, l]])), path.join(RAW, 'etykiety.json'));
+const FOREIGN = /[^\u0000-\u024f\u1e00-\u1eff\u2010-\u2019]/;
+/** Etykieta w miejscowym języku, a gdy jej nie ma, nazwa z Natural Earth w tym samym języku. */
+const native = (lang, q, p = {}, trim = short) => {
+  const w = (l) => words[`${q} ${l}`], l = w(lang) || (lang === 'zh-hant' && w('zh')) || p[`name_${lang === 'zh-hant' ? 'zht' : lang}`] || p[`NAME_${lang.toUpperCase()}`] || p.name_local?.split('|').at(-1);
+  return trim(lang, l || (FOREIGN.test(new Intl.DisplayNames(lang, { type: 'language' }).of(lang) ?? '') ? '' : (p.name ?? p.NAME ?? '')));
+};
+const bare = (name) => name.replace(/ \(.*\)$/, '');
+for (const c of countries.values()) { const o = NAMES[c.id] ?? native(langOf(c.id), qid.get(c.id)); if (o && o !== bare(c.name) && c.id !== 'POL') c.o = o; }
+for (const r of regions.values()) {
+  const ks = kept.filter((k) => k.rid === r.id), p = ks[0].f.properties; if (SAME.has(r.c)) continue;
+  if (perCountry[r.c] === 1) { const { o } = countries.get(r.c); if (o) r.o = o; continue; }
+  if (!NAMES[r.id] && ks.length > 1 && ks.some((k) => k.f.properties.name !== p.name)) { if (bare(r.name) !== ks[0].key) console.warn('  bez oryginalnej nazwy:', r.id, '=', r.name); continue; }
+  const o = NAMES[r.id] ?? native(langOf(r.c, r.id.slice(4)), p.wikidataid, p); if (o && o !== bare(r.name)) r.o = o;
+}
+for (const id of Object.keys(NAMES)) if (!regions.has(id) && !countries.has(id)) console.warn('  nieznane miejsce w NAMES:', id);
+step('oryginalne nazwy gotowe');
+
 /* ---------- 4. Geometria: scalenie, uproszczenie, TopoJSON ---------- */
 const input = { type: 'FeatureCollection', features: kept.map((k) => ({ type: 'Feature', properties: { id: k.rid, c: k.c }, geometry: k.f.geometry })) };
 const lakes = read('ne_50m_lakes.geojson');
@@ -148,10 +173,15 @@ for (const c of countries.values()) {
 }
 
 /* ---------- 6. Miasta ---------- */
-const places = read('ne_10m_populated_places.geojson').features;
-const cities = places.filter((f) => f.properties.SCALERANK <= 7).map((f) => {
-  const p = f.properties;
-  return [p.NAME_PL || p.NAME, +f.geometry.coordinates[0].toFixed(2), +f.geometry.coordinates[1].toFixed(2), p.SCALERANK, p.FEATURECLA === 'Admin-0 capital' ? 1 : 0];
+const plainText = (t) => slug(t).replace(/-/g, '');
+/** Oryginalna nazwa miasta. Gdy zapis jest łaciński, a miasto nie ma osobnej polskiej nazwy, liczą się tylko znaki diakrytyczne. */
+const cityName = (p, name) => {
+  if (CITIES[name] !== undefined) return CITIES[name]; if (p.ADM0_A3 === 'POL' || p.ADM0_A3 === 'ATA') return '';
+  const o = native(cityLang(p), p.WIKIDATAID, p, town); return !FOREIGN.test(o) && plainText(p.NAME) === plainText(name) && plainText(o) !== plainText(name) ? '' : o;
+};
+const cities = places.map((f) => {
+  const p = f.properties, name = p.NAME_PL || p.NAME, o = cityName(p, name);
+  return [name, +f.geometry.coordinates[0].toFixed(2), +f.geometry.coordinates[1].toFixed(2), p.SCALERANK, p.FEATURECLA === 'Admin-0 capital' ? 1 : 0, ...(o && o !== name ? [o] : [])];
 }).sort((a, b) => a[3] - b[3]);
 
 const cs = [...countries.values()].sort((a, b) => a.name.localeCompare(b.name, 'pl'));

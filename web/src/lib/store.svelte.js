@@ -83,11 +83,11 @@ class Store {
   setHome(home, quiet = false) {
     const prev = this.home; this.home = home; this.donePicking();
     this.#send(() => api.put('/home', { home }), () => (this.home = prev));
-    if (!quiet) this.say(home ? `Dom: ${region.get(home.id).name}` : 'Usunięto dom', () => this.setHome(prev, true));
+    if (!quiet) this.say(home ? `Dom: ${region.get(home.id).say}` : 'Usunięto dom', () => this.setHome(prev, true));
   }
   /** Ustawia status regionu albo go usuwa, gdy już taki ma. */
   toggle(id, s = 'visited', quiet = false) {
-    const name = (region.get(id) ?? country.get(id)).name, off = this.visits[id]?.s === s;
+    const name = (region.get(id) ?? country.get(id)).say, off = this.visits[id]?.s === s;
     this.setVisits({ [id]: off ? null : { s } }, quiet ? null : off ? `Usunięto: ${name}` : s === 'visited' ? `Odwiedzone: ${name}` : `W planach: ${name}`);
   }
   toggleCountry(id, s = 'visited') {
